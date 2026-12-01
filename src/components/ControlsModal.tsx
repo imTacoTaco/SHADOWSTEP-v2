@@ -1,6 +1,7 @@
 import React from 'react';
 import type { WeaponId } from '../game/types';
 import { getWeaponDefinition } from '../game/weapons';
+import { getWeaponSkillKit } from '../game/weaponSkills';
 
 interface ControlsModalProps {
   weaponId?: WeaponId;
@@ -24,26 +25,23 @@ export const ControlsModal: React.FC<ControlsModalProps> = ({
   onClose,
 }) => {
   const weapon = getWeaponDefinition(weaponId);
+  const kit = getWeaponSkillKit(weaponId);
 
   const bindings: Array<{ keys: string; action: string }> = [
     { keys: 'W A S D', action: 'Move' },
     { keys: 'Mouse', action: 'Look / Aim' },
-    { keys: 'LMB (Hold)', action: weapon.id === 'void_reapers' ? 'Shoot' : 'Attack (3-Hit Combo)' },
+    { keys: 'LMB (Hold)', action: weapon.id === 'void_reapers' ? 'Shoot' : `${weapon.mechanics.basicName} (3-Hit)` },
     {
-      keys: weapon.id === 'gravebreaker' ? 'Hold RMB' : 'RMB / K',
-      action: weapon.mechanics.usesSpectralMark
-        ? `${weapon.mechanics.specialName} (Marks Enemy)`
-        : weapon.mechanics.specialName,
+      keys: kit.rmb.inputHint === 'Hold RMB' ? 'Hold RMB' : 'RMB / K',
+      action: kit.rmb.name,
     },
     {
       keys: 'E',
-      action: weapon.mechanics.usesShadowBlink
-        ? 'Shadow Blink (Behind Marked Enemy + 3-Hit Combo)'
-        : 'Cast (Rift Crystal · +35% Dmg)',
+      action: `${kit.eSkill.name} (${kit.archetypeTag})`,
     },
-    { keys: 'F / Q', action: 'Call (Overdrive Ultimate)' },
+    { keys: 'F / Q', action: `${kit.ultimate.name} (Ultimate)` },
     { keys: 'Space', action: 'Dash (2x Dodge)' },
-    { keys: 'Space + LMB', action: 'Dash-Strike' },
+    { keys: 'Space + LMB', action: `Dash-Strike (${weapon.mechanics.dashStrikeName})` },
     { keys: 'E', action: 'Interact / Enter Door' },
     { keys: 'Tab', action: 'View Build' },
     { keys: 'Esc / P', action: 'Pause' },

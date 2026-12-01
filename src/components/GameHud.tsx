@@ -4,8 +4,62 @@ import { COMBAT_FORMS } from '../game/combat';
 import { computeLowHpFxParams } from '../game/lowHpFx';
 import { DARK_MYTHIC_HEX } from '../game/palette';
 import type { CombatForm, HubStationId, HudSnapshot, SpecialChamberCategory } from '../game/types';
+import { getWeaponSkillKit, type WeaponSkillIconKind } from '../game/weaponSkills';
 import { BoonFamilyIcon, BuffGlyph, RarityEmblem, SynergyIcon } from './BoonIcons';
 import { QuickTipsOverlay } from './QuickTipsOverlay';
+
+const WeaponESkillIcon: React.FC<{ kind: WeaponSkillIconKind }> = ({ kind }) => {
+  switch (kind) {
+    case 'judgement_slash':
+      return (
+        <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="1.8">
+          <path d="M4 19L19 4M11 4l9 1-1 9M5 12l7 7" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      );
+    case 'starfall_arrows':
+      return (
+        <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="1.75">
+          <path d="M7 4v11m0 0l-2.5-2.5M7 15l2.5-2.5M13 3v13m0 0l-2.5-2.5M13 16l2.5-2.5M18 6v10m0 0l-2-2m2 2l2-2" strokeLinecap="round" strokeLinejoin="round" />
+          <path d="M4 20h16" strokeLinecap="round" />
+        </svg>
+      );
+    case 'aegis_barrier':
+      return (
+        <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="1.75">
+          <path d="M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6l7-3z" />
+          <circle cx="12" cy="11.5" r="2.6" />
+        </svg>
+      );
+    case 'titan_meteor':
+      return (
+        <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="1.8">
+          <path d="M12 3v11m0 0l-4-4m4 4l4-4" strokeLinecap="round" strokeLinejoin="round" />
+          <path d="M4 19c2.5-2.2 5.2-3.2 8-3.2s5.5 1 8 3.2" strokeLinecap="round" />
+          <path d="M7 21h10" strokeLinecap="round" />
+        </svg>
+      );
+    case 'bullet_cyclone':
+      return (
+        <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="1.75">
+          <circle cx="12" cy="12" r="3" />
+          <path d="M12 3a9 9 0 0 1 8.5 6M21 12a9 9 0 0 1-6 8.5M12 21a9 9 0 0 1-8.5-6M3 12a9 9 0 0 1 6-8.5" strokeLinecap="round" />
+        </svg>
+      );
+    case 'soul_chains':
+      return (
+        <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="1.75">
+          <path d="M4 18l7-7m0 0l2-5 5-2-2 5-5 2z" strokeLinecap="round" strokeLinejoin="round" />
+          <path d="M6 10a6 6 0 0 1 8 8" strokeDasharray="2.5 2" strokeLinecap="round" />
+        </svg>
+      );
+    default:
+      return (
+        <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="1.75">
+          <path d="M4 17l6-5-3-1 9-7-3 7 4 1-9 8 2-5-6 2z" />
+        </svg>
+      );
+  }
+};
 
 interface GameHudProps {
   hud: HudSnapshot;
@@ -1412,210 +1466,223 @@ export const GameHud: React.FC<GameHudProps> = ({
                 />
               </div>
 
-              {/* E — Shadow Blink (behind Marked enemy + 3-Hit Combo) OR Hades Cast on non-Blink weapons */}
-              {!isGravebreaker && !isVoidReapers && !isRiftScythe && !isResonanceStaff ? (
-                <div
-                  className="flex flex-col items-center"
-                  data-testid="hud-blink-socket"
-                  data-marked-target={hud.hasMarkedTarget ? 'true' : 'false'}
-                  data-blink-ready={
-                    hud.hasMarkedTarget && hud.markedTargetInRange && hud.blinkCooldown <= 0.05
-                      ? 'true'
-                      : 'false'
-                  }
-                >
-                  <div
-                    className="mb-1 flex items-center gap-1"
-                    aria-label={
-                      hud.hasMarkedTarget
-                        ? hud.markedTargetInRange
-                          ? 'Target marked in blink range'
-                          : 'Target marked out of blink range'
-                        : 'Throw to mark enemy'
-                    }
-                  >
-                    <span
-                      className="block w-2 h-2 rotate-45 transition-all"
-                      style={{
-                        backgroundColor: hud.hasMarkedTarget
-                          ? hud.markedTargetInRange
-                            ? '#38e8f2'
-                            : '#f59e0b'
-                          : 'rgba(51, 65, 85, 0.55)',
-                        border: `1px solid ${
-                          hud.hasMarkedTarget
-                            ? hud.markedTargetInRange
-                              ? '#e0f2fe'
-                              : '#fde68a'
-                            : '#475569'
-                        }`,
-                        boxShadow:
-                          hud.hasMarkedTarget && hud.markedTargetInRange && hud.blinkCooldown <= 0.05
-                            ? '0 0 8px rgba(56, 232, 242, 0.9)'
-                            : 'none',
-                      }}
-                    />
-                    <span
-                      className="text-[9px] font-bold tracking-[0.14em] uppercase"
-                      style={{
-                        color: hud.hasMarkedTarget
-                          ? hud.markedTargetInRange
-                            ? '#67f5ff'
-                            : '#fbbf24'
-                          : '#64748b',
-                      }}
-                    >
-                      {hud.hasMarkedTarget
-                        ? hud.markedTargetInRange
-                          ? 'Marked'
-                          : 'Too Far'
-                        : 'No Mark'}
-                    </span>
-                  </div>
-                  <AbilitySocket
-                    keyLabel="E"
-                    name={
-                      hud.hasMarkedTarget && hud.markedTargetInRange && hud.blinkCooldown <= 0.05
-                        ? 'Blink!'
-                        : 'Blink'
-                    }
-                    cooldown={hud.blinkCooldown}
-                    maxCooldown={hud.blinkMaxCooldown}
-                    accentHex={
-                      hud.hasMarkedTarget && !hud.markedTargetInRange ? '#f59e0b' : '#38e8f2'
-                    }
-                    active={hud.hasMarkedTarget && hud.markedTargetInRange}
-                    readyHighlight={
-                      hud.hasMarkedTarget && hud.markedTargetInRange && hud.blinkCooldown <= 0.05
-                    }
-                    icon={
-                      <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="1.75">
-                        <path d="M4 17l6-5-3-1 9-7-3 7 4 1-9 8 2-5-6 2z" />
-                      </svg>
-                    }
-                  />
-                </div>
-              ) : (
-                <div
-                  className="flex flex-col items-center"
-                  data-testid="hud-cast-socket"
-                  data-cast-ammo={hud.castAmmo}
-                >
-                  <div
-                    className="mb-1 flex items-center gap-1"
-                    aria-label={`Cast crystals ${hud.castAmmo} of ${hud.castMaxAmmo}`}
-                  >
-                    {Array.from({ length: hud.castMaxAmmo }).map((_, i) => (
-                      <span
-                        key={i}
-                        className="block w-2 h-2 rotate-45"
-                        style={{
-                          backgroundColor:
-                            i < hud.castAmmo ? '#f43f5e' : 'rgba(51, 65, 85, 0.55)',
-                          border: `1px solid ${i < hud.castAmmo ? '#fda4af' : '#475569'}`,
-                        }}
-                      />
-                    ))}
-                  </div>
-                  <AbilitySocket
-                    keyLabel="E"
-                    name={
-                      hud.castAmmo > 0
-                        ? `Cast ${hud.castAmmo}/${hud.castMaxAmmo}`
-                        : hud.castDroppedCount > 0
-                        ? 'Pickup'
-                        : 'Lodged'
-                    }
-                    cooldown={hud.castAmmo > 0 ? hud.castCooldown : 0}
-                    maxCooldown={hud.castMaxCooldown}
-                    accentHex="#f43f5e"
-                    active={hud.castAmmo > 0}
-                    readyHighlight={hud.castAmmo > 0 && hud.castCooldown <= 0.05}
-                    icon={
-                      <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="1.75">
-                        <polygon points="12,3 18.5,12 12,21 5.5,12" />
-                        <polygon points="12,7.5 15,12 12,16.5 9,12" fill="currentColor" />
-                      </svg>
-                    }
-                  />
-                </div>
-              )}
+              {/* E — Unique Per-Weapon Signature Skill! */}
+              {(() => {
+                const skillKit = getWeaponSkillKit(hud.weaponId);
+                const eSkill = skillKit.eSkill;
+                const ult = skillKit.ultimate;
+                const eReady = hud.weaponSkillCooldown <= 0.05;
+                const isShadowBlinkWeapon = eSkill.id === 'shadow_blink';
 
-              {/* F — Hades Call (4-Segment God Gauge / Greater Call Ultimate) */}
-              <div
-                className="flex flex-col items-center"
-                data-testid="hud-call-socket"
-                data-call-gauge={Math.round(hud.callGauge)}
-                data-call-segments={hud.callSegmentsReady}
-                data-call-active={hud.callActive ? 'true' : 'false'}
-              >
-                <div
-                  className="mb-1 flex items-center gap-0.5 w-12"
-                  aria-label={`Call gauge ${Math.round(hud.callGauge)}%`}
-                >
-                  {[0, 1, 2, 3].map((seg) => {
-                    const segFill = hud.callActive
-                      ? hud.callDuration > 0
-                        ? Math.max(0, Math.min(1, hud.callRemaining / hud.callDuration))
-                        : 0
-                      : Math.max(0, Math.min(1, (hud.callGauge - seg * 25) / 25));
-                    const isFilled = segFill >= 0.99;
-                    return (
+                return (
+                  <>
+                    {isShadowBlinkWeapon ? (
                       <div
-                        key={seg}
-                        className="flex-1 h-1.5 overflow-hidden"
-                        style={{
-                          backgroundColor: 'rgba(30, 36, 52, 0.85)',
-                          border: `1px solid ${
-                            hud.callActive || callMaxReady
-                              ? '#f43f5e'
-                              : isFilled
-                              ? '#fbbf24'
-                              : 'rgba(71, 85, 105, 0.7)'
-                          }`,
-                        }}
+                        className="flex flex-col items-center"
+                        data-testid="hud-blink-socket"
+                        data-weapon-eskill={eSkill.id}
+                        data-marked-target={hud.hasMarkedTarget ? 'true' : 'false'}
+                        data-blink-ready={
+                          hud.hasMarkedTarget && hud.markedTargetInRange && hud.blinkCooldown <= 0.05
+                            ? 'true'
+                            : 'false'
+                        }
                       >
                         <div
-                          className="h-full"
-                          style={{
-                            width: `${Math.round(segFill * 100)}%`,
-                            backgroundColor:
-                              hud.callActive || callMaxReady
-                                ? '#f43f5e'
-                                : isFilled
-                                ? '#fbbf24'
-                                : '#38e8f2',
-                          }}
+                          className="mb-1 flex items-center gap-1"
+                          aria-label={
+                            hud.hasMarkedTarget
+                              ? hud.markedTargetInRange
+                                ? 'Target marked in blink range'
+                                : 'Target marked out of blink range'
+                              : 'Throw to mark enemy'
+                          }
+                        >
+                          <span
+                            className="block w-2 h-2 rotate-45 transition-all"
+                            style={{
+                              backgroundColor: hud.hasMarkedTarget
+                                ? hud.markedTargetInRange
+                                  ? '#38e8f2'
+                                  : '#f59e0b'
+                                : 'rgba(51, 65, 85, 0.55)',
+                              border: `1px solid ${
+                                hud.hasMarkedTarget
+                                  ? hud.markedTargetInRange
+                                    ? '#e0f2fe'
+                                    : '#fde68a'
+                                  : '#475569'
+                              }`,
+                              boxShadow:
+                                hud.hasMarkedTarget && hud.markedTargetInRange && hud.blinkCooldown <= 0.05
+                                  ? '0 0 8px rgba(56, 232, 242, 0.9)'
+                                  : 'none',
+                            }}
+                          />
+                          <span
+                            className="text-[9px] font-bold tracking-[0.14em] uppercase"
+                            style={{
+                              color: hud.hasMarkedTarget
+                                ? hud.markedTargetInRange
+                                  ? '#67f5ff'
+                                  : '#fbbf24'
+                                : '#64748b',
+                            }}
+                          >
+                            {hud.hasMarkedTarget
+                              ? hud.markedTargetInRange
+                                ? 'Marked'
+                                : 'Too Far'
+                              : 'No Mark'}
+                          </span>
+                        </div>
+                        <AbilitySocket
+                          keyLabel="E"
+                          name={
+                            hud.hasMarkedTarget && hud.markedTargetInRange && hud.blinkCooldown <= 0.05
+                              ? 'Blink!'
+                              : 'Blink'
+                          }
+                          cooldown={hud.blinkCooldown}
+                          maxCooldown={hud.blinkMaxCooldown}
+                          accentHex={
+                            hud.hasMarkedTarget && !hud.markedTargetInRange ? '#f59e0b' : eSkill.accentHex
+                          }
+                          active={hud.hasMarkedTarget && hud.markedTargetInRange}
+                          readyHighlight={
+                            hud.hasMarkedTarget && hud.markedTargetInRange && hud.blinkCooldown <= 0.05
+                          }
+                          icon={<WeaponESkillIcon kind={eSkill.iconKind} />}
                         />
                       </div>
-                    );
-                  })}
-                </div>
-                <AbilitySocket
-                  keyLabel="F"
-                  name={
-                    hud.callActive
-                      ? hud.callIsGreater
-                        ? 'Cataclysm'
-                        : 'Overdrive'
-                      : callMaxReady
-                      ? 'Max Call'
-                      : callReady
-                      ? `Call ${hud.callSegmentsReady}/4`
-                      : `Call ${Math.round(hud.callGauge)}%`
-                  }
-                  cooldown={hud.callActive ? hud.callRemaining : 0}
-                  maxCooldown={hud.callActive ? Math.max(0.1, hud.callDuration) : 1}
-                  accentHex={callMaxReady || hud.callIsGreater ? '#f43f5e' : '#fbbf24'}
-                  active={hud.callActive || callReady}
-                  readyHighlight={callMaxReady || hud.callActive}
-                  icon={
-                    <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="1.8">
-                      <polygon points="13,2 4.5,13.5 11.5,13.5 10.5,22 19.5,10.5 12.5,10.5" />
-                    </svg>
-                  }
-                />
-              </div>
+                    ) : (
+                      <div
+                        className="flex flex-col items-center"
+                        data-testid="hud-eskill-socket"
+                        data-weapon-eskill={eSkill.id}
+                        data-eskill-ready={eReady ? 'true' : 'false'}
+                        data-eskill-cooldown={hud.weaponSkillCooldown.toFixed(2)}
+                      >
+                        <div className="mb-1 flex items-center gap-1">
+                          <span
+                            className="block w-2 h-2 rotate-45 transition-all"
+                            style={{
+                              backgroundColor: eReady ? eSkill.accentHex : 'rgba(51, 65, 85, 0.55)',
+                              border: `1px solid ${eReady ? '#f8fafc' : '#475569'}`,
+                              boxShadow: eReady ? `0 0 8px ${eSkill.accentHex}` : 'none',
+                            }}
+                          />
+                          <span
+                            className="text-[9px] font-bold tracking-[0.14em] uppercase"
+                            style={{
+                              color: eReady ? eSkill.accentHex : '#64748b',
+                            }}
+                          >
+                            {eReady
+                              ? isVoidReapers && (heatWarning || hud.weaponOverheated)
+                                ? 'Vent!'
+                                : isResonanceStaff && hud.veilActiveRemaining > 0.1
+                                ? 'Shielded'
+                                : eSkill.readyHint
+                              : 'Recharging'}
+                          </span>
+                        </div>
+                        <AbilitySocket
+                          keyLabel="E"
+                          name={eSkill.shortLabel}
+                          cooldown={hud.weaponSkillCooldown}
+                          maxCooldown={hud.weaponSkillMaxCooldown}
+                          accentHex={eSkill.accentHex}
+                          active={
+                            eReady ||
+                            (isResonanceStaff && hud.veilActiveRemaining > 0.1)
+                          }
+                          readyHighlight={
+                            eReady &&
+                            (isVoidReapers ? heatWarning || hud.weaponOverheated : true)
+                          }
+                          icon={<WeaponESkillIcon kind={eSkill.iconKind} />}
+                        />
+                      </div>
+                    )}
+
+                    {/* F — Per-Weapon Overdrive Ultimate (4-Segment Gauge) */}
+                    <div
+                      className="flex flex-col items-center"
+                      data-testid="hud-call-socket"
+                      data-weapon-ultimate={ult.id}
+                      data-call-gauge={Math.round(hud.callGauge)}
+                      data-call-segments={hud.callSegmentsReady}
+                      data-call-active={hud.callActive ? 'true' : 'false'}
+                    >
+                      <div
+                        className="mb-1 flex items-center gap-0.5 w-12"
+                        aria-label={`${ult.name} gauge ${Math.round(hud.callGauge)}%`}
+                      >
+                        {[0, 1, 2, 3].map((seg) => {
+                          const segFill = hud.callActive
+                            ? hud.callDuration > 0
+                              ? Math.max(0, Math.min(1, hud.callRemaining / hud.callDuration))
+                              : 0
+                            : Math.max(0, Math.min(1, (hud.callGauge - seg * 25) / 25));
+                          const isFilled = segFill >= 0.99;
+                          return (
+                            <div
+                              key={seg}
+                              className="flex-1 h-1.5 overflow-hidden"
+                              style={{
+                                backgroundColor: 'rgba(30, 36, 52, 0.85)',
+                                border: `1px solid ${
+                                  hud.callActive || callMaxReady
+                                    ? '#f43f5e'
+                                    : isFilled
+                                    ? ult.accentHex
+                                    : 'rgba(71, 85, 105, 0.7)'
+                                }`,
+                              }}
+                            >
+                              <div
+                                className="h-full"
+                                style={{
+                                  width: `${Math.round(segFill * 100)}%`,
+                                  backgroundColor:
+                                    hud.callActive || callMaxReady
+                                      ? '#f43f5e'
+                                      : isFilled
+                                      ? ult.accentHex
+                                      : '#38e8f2',
+                                }}
+                              />
+                            </div>
+                          );
+                        })}
+                      </div>
+                      <AbilitySocket
+                        keyLabel="F"
+                        name={
+                          hud.callActive
+                            ? ult.shortLabel
+                            : callMaxReady
+                            ? `${ult.shortLabel}!`
+                            : callReady
+                            ? `${ult.shortLabel} ${hud.callSegmentsReady}/4`
+                            : `${ult.shortLabel} ${Math.round(hud.callGauge)}%`
+                        }
+                        cooldown={hud.callActive ? hud.callRemaining : 0}
+                        maxCooldown={hud.callActive ? Math.max(0.1, hud.callDuration) : 1}
+                        accentHex={callMaxReady || hud.callIsGreater ? '#f43f5e' : ult.accentHex}
+                        active={hud.callActive || callReady}
+                        readyHighlight={callMaxReady || hud.callActive}
+                        icon={
+                          <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="1.8">
+                            <polygon points="13,2 4.5,13.5 11.5,13.5 10.5,22 19.5,10.5 12.5,10.5" />
+                          </svg>
+                        }
+                      />
+                    </div>
+                  </>
+                );
+              })()}
 
               <div className="flex flex-col items-center">
                 <div

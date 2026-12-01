@@ -96,6 +96,8 @@ const INITIAL_HUD: HudSnapshot = {
   markMaxCooldown: COMBAT_CONSTANTS.markCooldown,
   blinkCooldown: 0,
   blinkMaxCooldown: COMBAT_CONSTANTS.blinkCooldown,
+  weaponSkillCooldown: 0,
+  weaponSkillMaxCooldown: COMBAT_CONSTANTS.blinkCooldown,
   novaCooldown: 0,
   novaMaxCooldown: COMBAT_CONSTANTS.mageNovaCooldown,
   veilCooldown: 0,

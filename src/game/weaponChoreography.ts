@@ -34,7 +34,13 @@ export type ChoreographyId =
   | 'hades_call_greater'
   | 'blink_combo_1'
   | 'blink_combo_2'
-  | 'blink_combo_3';
+  | 'blink_combo_3'
+  | 'pb_judgement_flash'
+  | 'vb_starfall'
+  | 'st_aegis_nova'
+  | 'gb_titan_leap'
+  | 'vr_bullet_storm'
+  | 'rs_soul_reap';
 
 export type Vec3Tuple = readonly [number, number, number];
 
@@ -833,6 +839,115 @@ export function evaluateChoreographyPose(id: ChoreographyId, rawT: number): Chor
         squashScale: [1 - stretch * 0.65, 1 + stretch, 1 - stretch * 0.65],
       };
     }
+
+    case 'pb_judgement_flash': {
+      // Lightning Iaido Dash-Through: low crouched sheathe -> razor draw & dramatic flick!
+      const s = snapSweep(t, 0.16, 0.46);
+      const b = bell(t, 0.44);
+      return {
+        rootSpinY: s * 0.68,
+        rootHopY: b * 0.14,
+        rootLeanX: 0.48 * b,
+        rootLeanZ: -0.32 * s,
+        torsoDelta: [0.34 * b, s * 1.25, -0.26 * b],
+        rightArmDelta: [-0.72 + s * 1.42, 0.95 * s, 0.58 * b],
+        leftArmDelta: [0.42 * b, -0.78 * b, -0.52 * b],
+        rightForearmDelta: [-0.45 * b, 0.5 * s, 0.4 * b],
+        leftForearmDelta: [0.35 * b, -0.35 * b, -0.3 * b],
+        squashScale: [1 - b * 0.08, 1 - b * 0.1, 1 + b * 0.22],
+      };
+    }
+
+    case 'vb_starfall': {
+      // Skyward Ranger Leap-Draw: hops back, arcs bow high toward sky to summon Starfall Rain!
+      const b = bell(t, 0.42);
+      const draw = snapSweep(t, 0.28, 0.62);
+      return {
+        rootSpinY: -0.28 * b,
+        rootHopY: b * 0.46,
+        rootLeanX: -0.34 * b,
+        rootLeanZ: 0.14 * b,
+        torsoDelta: [-0.32 * b, -0.42 * b, 0.12 * b],
+        rightArmDelta: [-1.45 * b, -0.38 * draw, 0.42 * b],
+        leftArmDelta: [-1.72 * b, 0.28 * b, -0.36 * b],
+        rightForearmDelta: [-0.65 * b, 0.25 * draw, 0.35 * b],
+        leftForearmDelta: [-0.32 * b, -0.2 * b, -0.25 * b],
+        squashScale: [1 - b * 0.07, 1 + b * 0.14, 1 - b * 0.07],
+      };
+    }
+
+    case 'st_aegis_nova': {
+      // Arcane Polearm Ground Slam -> expanding harmonic Aegis Barrier & radial orb release!
+      const b = bell(t, 0.48);
+      const slam = snapSweep(t, 0.24, 0.56);
+      return {
+        rootSpinY: spinCurve(t, Math.PI, 0.08, 0.48),
+        rootHopY: bell(t, 0.26) * 0.34,
+        rootLeanX: slam * 0.28,
+        rootLeanZ: 0,
+        torsoDelta: [slam * 0.24, 0.36 * b, 0],
+        rightArmDelta: [-1.25 + slam * 1.15, 0.55 * b, 0.85 * b],
+        leftArmDelta: [-1.25 + slam * 1.15, -0.55 * b, -0.85 * b],
+        rightForearmDelta: [-0.45 * b, 0.35 * b, 0.45 * b],
+        leftForearmDelta: [-0.45 * b, -0.35 * b, -0.45 * b],
+        squashScale: [1 + b * 0.14, 1 - b * 0.12, 1 + b * 0.14],
+      };
+    }
+
+    case 'gb_titan_leap': {
+      // Armored Juggernaut Meteor Vault: raises greatsword overhead mid-leap -> earth-shattering slam!
+      const b = bell(t, 0.52);
+      const slam = snapSweep(t, 0.45, 0.78);
+      return {
+        rootSpinY: 0,
+        rootHopY: bell(t, 0.35) * 0.28,
+        rootLeanX: -0.25 * bell(t, 0.25) + 0.62 * Math.max(0, slam),
+        rootLeanZ: 0,
+        torsoDelta: [0.48 * slam, 0.16 * b, 0],
+        rightArmDelta: [-1.85 + Math.max(0, slam) * 2.55, 0.18 * b, 0.24 * b],
+        leftArmDelta: [-1.85 + Math.max(0, slam) * 2.55, -0.18 * b, -0.24 * b],
+        rightForearmDelta: [-0.52 * b, 0.15 * b, 0.22 * b],
+        leftForearmDelta: [-0.52 * b, -0.15 * b, -0.22 * b],
+        squashScale: [1 + Math.max(0, slam) * 0.18, 1 - Math.max(0, slam) * 0.18, 1 + Math.max(0, slam) * 0.18],
+      };
+    }
+
+    case 'vr_bullet_storm': {
+      // Gun-Fu 720° Cyclone: arms flung wide dual-wielding pistols in an unstoppable double spin!
+      const spin = spinCurve(t, Math.PI * 4, 0.04, 0.92);
+      const b = bell(t, 0.5);
+      return {
+        rootSpinY: spin,
+        rootHopY: b * 0.24,
+        rootLeanX: 0.16 * b,
+        rootLeanZ: Math.sin(t * Math.PI * 4) * 0.22 * b,
+        torsoDelta: [0.1 * b, 0, Math.sin(t * Math.PI * 4) * 0.16 * b],
+        rightArmDelta: [-0.12 * b, 0.25 * b, 1.48 * b],
+        leftArmDelta: [-0.12 * b, -0.25 * b, -1.48 * b],
+        rightForearmDelta: [0, 0.15 * b, 0.22 * b],
+        leftForearmDelta: [0, -0.15 * b, -0.22 * b],
+        squashScale: [1 + b * 0.12, 1 - b * 0.08, 1 + b * 0.12],
+      };
+    }
+
+    case 'rs_soul_reap': {
+      // Soul Tether Yank -> 360° Wide Scythe Harvest Whirlwind!
+      const spin = spinCurve(t, -Math.PI * 2, 0.24, 0.88);
+      const s = snapSweep(t, 0.22, 0.58);
+      const b = bell(t, 0.52);
+      return {
+        rootSpinY: spin,
+        rootHopY: b * 0.18,
+        rootLeanX: 0.26 * b,
+        rootLeanZ: -0.24 * b,
+        torsoDelta: [0.18 * b, -s * 0.95, -0.18 * b],
+        rightArmDelta: [-0.42 - s * 0.72, -s * 1.12, 1.18 * b],
+        leftArmDelta: [-0.36 * b, 0.88 * b, -0.98 * b],
+        rightForearmDelta: [-0.38 * b, -0.45 * b, 0.42 * b],
+        leftForearmDelta: [-0.28 * b, 0.4 * b, -0.38 * b],
+        squashScale: [1 + b * 0.11, 1 - b * 0.08, 1 + b * 0.11],
+      };
+    }
   }
 }
 
@@ -1603,5 +1718,137 @@ export const HIT_VFX_SIGNATURES: Readonly<Record<ChoreographyId, HitVfxSignature
     shardCount: 28,
     shakeMult: 1.85,
     audioPitchOffset: 0.82,
+  },
+  pb_judgement_flash: {
+    id: 'pb_judgement_flash',
+    shape: 'x_scissor_cleave',
+    label: 'Judgement Flash',
+    deepHex: 0x240747,
+    midHex: 0xa855f7,
+    edgeHex: 0xffffff,
+    accentHex: 0xf0abfc,
+    radiusMult: 1.48,
+    widthMult: 1.28,
+    arcSpanRad: Math.PI * 1.32,
+    tiltX: 0.08,
+    tiltZ: -0.42,
+    reverseSweep: false,
+    spawnDoubleArc: true,
+    spawnCrossArc: true,
+    spawnGroundRing: true,
+    spawnMachCone: true,
+    shardCount: 24,
+    shakeMult: 1.55,
+    audioPitchOffset: 1.12,
+  },
+  vb_starfall: {
+    id: 'vb_starfall',
+    shape: 'gun_halo_spin',
+    label: 'Starfall Rain',
+    deepHex: 0x1e1b4b,
+    midHex: 0x818cf8,
+    edgeHex: 0xe0f2fe,
+    accentHex: 0x38bdf8,
+    radiusMult: 1.42,
+    widthMult: 1.15,
+    arcSpanRad: Math.PI * 1.6,
+    tiltX: -0.22,
+    tiltZ: 0.14,
+    reverseSweep: false,
+    spawnDoubleArc: true,
+    spawnCrossArc: false,
+    spawnGroundRing: true,
+    spawnMachCone: true,
+    shardCount: 20,
+    shakeMult: 1.3,
+    audioPitchOffset: 1.18,
+  },
+  st_aegis_nova: {
+    id: 'st_aegis_nova',
+    shape: 'tornado_ring',
+    label: 'Aegis Nova',
+    deepHex: 0x2e1065,
+    midHex: 0xc084fc,
+    edgeHex: 0xffffff,
+    accentHex: 0x38e8f2,
+    radiusMult: 1.65,
+    widthMult: 1.42,
+    arcSpanRad: Math.PI * 2.0,
+    tiltX: 0,
+    tiltZ: 0,
+    reverseSweep: false,
+    spawnDoubleArc: true,
+    spawnCrossArc: false,
+    spawnGroundRing: true,
+    spawnMachCone: false,
+    shardCount: 26,
+    shakeMult: 1.65,
+    audioPitchOffset: 0.92,
+  },
+  gb_titan_leap: {
+    id: 'gb_titan_leap',
+    shape: 'overhead_fissure',
+    label: 'Titan Leap',
+    deepHex: 0x451a03,
+    midHex: 0xf59e0b,
+    edgeHex: 0xfef08a,
+    accentHex: 0x38e8f2,
+    radiusMult: 1.75,
+    widthMult: 1.62,
+    arcSpanRad: Math.PI * 1.85,
+    tiltX: 0.16,
+    tiltZ: 0,
+    reverseSweep: false,
+    spawnDoubleArc: true,
+    spawnCrossArc: true,
+    spawnGroundRing: true,
+    spawnMachCone: true,
+    shardCount: 32,
+    shakeMult: 2.1,
+    audioPitchOffset: 0.72,
+  },
+  vr_bullet_storm: {
+    id: 'vr_bullet_storm',
+    shape: 'gun_halo_spin',
+    label: 'Bullet Storm',
+    deepHex: 0x431407,
+    midHex: 0xfb923c,
+    edgeHex: 0xffffff,
+    accentHex: 0xb784f7,
+    radiusMult: 1.5,
+    widthMult: 1.24,
+    arcSpanRad: Math.PI * 2.0,
+    tiltX: 0,
+    tiltZ: 0.1,
+    reverseSweep: true,
+    spawnDoubleArc: true,
+    spawnCrossArc: false,
+    spawnGroundRing: true,
+    spawnMachCone: true,
+    shardCount: 24,
+    shakeMult: 1.45,
+    audioPitchOffset: 1.22,
+  },
+  rs_soul_reap: {
+    id: 'rs_soul_reap',
+    shape: 'shatter_rend',
+    label: 'Soul Tether',
+    deepHex: 0x042f2e,
+    midHex: 0x2dd4bf,
+    edgeHex: 0xffffff,
+    accentHex: 0xa855f7,
+    radiusMult: 1.6,
+    widthMult: 1.38,
+    arcSpanRad: Math.PI * 1.9,
+    tiltX: -0.06,
+    tiltZ: -0.2,
+    reverseSweep: true,
+    spawnDoubleArc: true,
+    spawnCrossArc: true,
+    spawnGroundRing: true,
+    spawnMachCone: false,
+    shardCount: 26,
+    shakeMult: 1.7,
+    audioPitchOffset: 0.88,
   },
 });

@@ -19,37 +19,37 @@ export const QUICK_TIPS: readonly QuickTip[] = Object.freeze([
   },
   {
     id: 'weapon-phase-blade-iaido',
-    text: 'Throw violet waves (RMB) to Mark, then press E to Shadow Blink behind foes.',
+    text: 'RMB fires piercing waves; E dashes through foes for 3 delayed Judgement Cuts.',
     contexts: ['combat', 'loading'],
     weaponId: 'phase_blade',
   },
   {
     id: 'weapon-void-bow-volley',
-    text: 'RMB Void Volley Marks enemies — press E to Shadow Blink behind them.',
+    text: 'RMB fires a 5-arrow fan; press E to call down Starfall orbital arrow rain.',
     contexts: ['combat', 'loading'],
     weaponId: 'void_bow',
   },
   {
     id: 'weapon-resonance-staff-pulse',
-    text: 'Drop Resonance Pulse with RMB to pull foes, then shatter Marks on Hit 3.',
+    text: 'RMB pulls foes into a vortex; E raises Aegis Shield and blasts 6 orbs.',
     contexts: ['combat', 'loading'],
     weaponId: 'resonance_staff',
   },
   {
     id: 'weapon-gravebreaker-charge',
-    text: 'Hold RMB to charge a heavy slam shockwave that stuns enemies.',
+    text: 'Hold RMB for a stun shockwave; press E to vault in with Titan Meteor Leap.',
     contexts: ['combat', 'loading'],
     weaponId: 'gravebreaker',
   },
   {
     id: 'weapon-reapers-heat',
-    text: 'Fire RMB above 65% Heat for a stronger piercing beam.',
+    text: 'RMB fires a piercing beam; press E to vent 100% Heat in a 360° Bullet Storm.',
     contexts: ['combat', 'loading'],
     weaponId: 'void_reapers',
   },
   {
     id: 'weapon-scythe-horizon',
-    text: 'Press RMB to pull enemies together, then hit 3rd swing to explode Marks.',
+    text: 'RMB drops a pull field; press E to yank foes with chains and harvest HP.',
     contexts: ['combat', 'loading'],
     weaponId: 'rift_scythe',
   },
@@ -57,12 +57,12 @@ export const QUICK_TIPS: readonly QuickTip[] = Object.freeze([
   // Core combat tips
   {
     id: 'combat-hades-cast',
-    text: 'Killing a Marked foe with Shadow Blink (E) resets its cooldown.',
+    text: 'Every weapon has a unique E skill and F ultimate — test them in combat.',
     contexts: ['combat', 'loading'],
   },
   {
     id: 'combat-hades-call',
-    text: 'Press F to unleash your Call — wait for 4 bars for Greater Call.',
+    text: 'Press F for your weapon Ultimate — wait for 4 bars for Greater Overdrive.',
     contexts: ['combat', 'loading'],
   },
   {

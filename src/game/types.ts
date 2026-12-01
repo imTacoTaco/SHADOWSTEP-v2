@@ -618,6 +618,8 @@ export interface HudSnapshot {
   markMaxCooldown: number;
   blinkCooldown: number;
   blinkMaxCooldown: number;
+  weaponSkillCooldown: number;
+  weaponSkillMaxCooldown: number;
   novaCooldown: number;
   novaMaxCooldown: number;
   veilCooldown: number;

@@ -19,6 +19,7 @@ import {
   getWeaponDefinition,
   type WeaponDefinition,
 } from '../game/weapons';
+import { getWeaponSkillKit } from '../game/weaponSkills';
 import { ArtifactIcon } from './BoonIcons';
 import { WeaponPreview3D } from './WeaponPreview3D';
 
@@ -142,23 +143,6 @@ const STAT_ROWS: Array<{
   { key: 'speed', label: 'Speed' },
   { key: 'reach', label: 'Reach' },
 ];
-
-function getSpecialHint(weapon: WeaponDefinition): string {
-  if (weapon.id === 'phase_blade') return 'Launches 3 electric-violet plasma waves';
-  if (weapon.id === 'void_bow') return 'Fires a wide 5-arrow Void Volley fan';
-  if (weapon.id === 'resonance_staff') return 'Drops an amethyst pull vortex and stacks Marks';
-  switch (weapon.special.kind) {
-    case 'charge_shockwave':
-      return 'Hold & release for a shockwave slam';
-    case 'piercing_nullshot':
-      return 'Fires a piercing beam';
-    case 'event_horizon_field':
-      return 'Pulls enemies in and explodes marks';
-    case 'instant_fan':
-    default:
-      return 'Throws 3 blades that mark enemies';
-  }
-}
 
 function getDashHint(weapon: WeaponDefinition): string {
   switch (weapon.id) {
@@ -632,30 +616,76 @@ export const ArmoryModal: React.FC<ArmoryModalProps> = ({
                       {WEAPON_SHORT_DESC[inspectedWeapon.id]}
                     </p>
 
-                    <div className="mt-3 pt-2.5 border-t border-[#21293b] space-y-1.5 text-xs">
-                      <div className="flex items-baseline justify-between gap-3">
-                        <span className="text-[#94a3b8] shrink-0">Attack (LMB)</span>
-                        <span
-                          data-testid="armory-combo-sequence"
-                          className="text-[#e2e8f0] text-right"
-                        >
-                          {inspectedWeapon.id === 'void_reapers'
-                            ? 'Rapid twin shots'
-                            : `${inspectedWeapon.comboSequence.length}-hit combo`}
-                        </span>
-                      </div>
-                      <div className="flex items-baseline justify-between gap-3">
-                        <span className="text-[#38e8f2] shrink-0">Special (RMB)</span>
-                        <span className="text-[#e2e8f0] text-right">
-                          {getSpecialHint(inspectedWeapon)}
-                        </span>
-                      </div>
-                      <div className="flex items-baseline justify-between gap-3">
-                        <span className="text-[#94a3b8] shrink-0">Dash Attack</span>
-                        <span className="text-[#e2e8f0] text-right">
-                          {getDashHint(inspectedWeapon)}
-                        </span>
-                      </div>
+                    <div className="mt-3 pt-2.5 border-t border-[#21293b] space-y-2 text-xs">
+                      {(() => {
+                        const kit = getWeaponSkillKit(inspectedWeapon.id);
+                        return (
+                          <>
+                            <div className="flex items-baseline justify-between gap-3">
+                              <span className="text-[#94a3b8] shrink-0">Attack (LMB)</span>
+                              <span
+                                data-testid="armory-combo-sequence"
+                                className="text-[#e2e8f0] text-right"
+                              >
+                                {inspectedWeapon.id === 'void_reapers'
+                                  ? 'Rapid twin shots'
+                                  : `${inspectedWeapon.mechanics.basicName} (${inspectedWeapon.comboSequence.length}-hit)`}
+                              </span>
+                            </div>
+                            <div className="flex items-baseline justify-between gap-3">
+                              <span className="text-[#38e8f2] shrink-0 font-medium">
+                                Special ({kit.rmb.inputHint})
+                              </span>
+                              <span
+                                data-testid="armory-rmb-skill"
+                                className="text-[#e2e8f0] text-right"
+                              >
+                                {kit.rmb.name}
+                              </span>
+                            </div>
+                            <div className="flex items-baseline justify-between gap-3">
+                              <span
+                                className="shrink-0 font-medium"
+                                style={{ color: kit.eSkill.accentHex }}
+                              >
+                                Skill (E)
+                              </span>
+                              <span
+                                data-testid="armory-e-skill"
+                                className="text-[#f8fafc] font-medium text-right"
+                              >
+                                {kit.eSkill.name}
+                              </span>
+                            </div>
+                            <p className="text-[11px] leading-snug text-[#94a3b8] pl-2 border-l border-[#29354d]">
+                              {kit.eSkill.description}
+                            </p>
+                            <div className="flex items-baseline justify-between gap-3">
+                              <span
+                                className="shrink-0 font-medium"
+                                style={{ color: kit.ultimate.accentHex }}
+                              >
+                                Ultimate (F)
+                              </span>
+                              <span
+                                data-testid="armory-f-skill"
+                                className="text-[#f8fafc] font-medium text-right"
+                              >
+                                {kit.ultimate.name}
+                              </span>
+                            </div>
+                            <p className="text-[11px] leading-snug text-[#94a3b8] pl-2 border-l border-[#29354d]">
+                              {kit.ultimate.description}
+                            </p>
+                            <div className="flex items-baseline justify-between gap-3">
+                              <span className="text-[#94a3b8] shrink-0">Dash Attack</span>
+                              <span className="text-[#e2e8f0] text-right">
+                                {getDashHint(inspectedWeapon)}
+                              </span>
+                            </div>
+                          </>
+                        );
+                      })()}
                     </div>
                   </div>
 
