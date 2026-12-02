@@ -42,25 +42,56 @@ import {
 } from './shadowBlinkCombo';
 import {
   AEGIS_NOVA_CONFIG,
+  ARCANE_SANCTUM_CONFIG,
+  ASTRAL_BARRAGE_CONFIG,
   BULLET_STORM_CONFIG,
+  CHRONO_IAIDO_CONFIG,
+  COLOSSUS_FORM_CONFIG,
+  GUNKATA_OVERCLOCK_CONFIG,
   JUDGEMENT_FLASH_CONFIG,
+  PHANTOM_WALTZ_CONFIG,
+  REAPERS_MARK_CONFIG,
   SOUL_REAP_CONFIG,
   STARFALL_RAIN_CONFIG,
   TITAN_LEAP_CONFIG,
+  computeSharedTetherDamage,
   computeSoulReapHeal,
+  createArcaneSanctumState,
+  createAstralBarrageState,
   createBulletStormState,
+  createChronoIaidoState,
+  createColossusFormState,
+  createGunKataOverclockState,
   createJudgementFlashState,
+  createPhantomWaltzState,
+  createReapersMarkState,
   createSoulReapState,
   createStarfallRainState,
   createTitanLeapState,
+  findGunKataRicochetTarget,
   getWeaponSkillKit,
+  recordChronoIaidoCut,
+  stepArcaneSanctum,
+  stepAstralBarrage,
   stepBulletStorm,
+  stepChronoIaido,
+  stepColossusForm,
+  stepGunKataOverclock,
   stepJudgementFlash,
+  stepPhantomWaltz,
+  stepReapersMark,
   stepSoulReap,
   stepStarfallRain,
   stepTitanLeap,
+  type ArcaneSanctumState,
+  type AstralBarrageState,
   type BulletStormState,
+  type ChronoIaidoState,
+  type ColossusFormState,
+  type GunKataOverclockState,
   type JudgementFlashState,
+  type PhantomWaltzState,
+  type ReapersMarkState,
   type SoulReapState,
   type StarfallRainState,
   type TitanLeapState,
@@ -305,6 +336,17 @@ import {
   type RunLoadoutSnapshot,
 } from './weapons';
 import {
+  TUTORIAL_DUMMY_SPAWNS,
+  TUTORIAL_PLAYER_SPAWN,
+  TUTORIAL_ULT_REFILL_DELAY_SEC,
+  TUTORIAL_WEAPON_HOTKEYS,
+  createInitialTutorialLobbyState,
+  recordTutorialEvent,
+  snapshotTutorialLobbyState,
+  stepTutorialDummyRespawns,
+  type TutorialLobbyState,
+} from './tutorialLobby';
+import {
   NEUTRAL_PERMANENT_MODIFIERS,
   computeEffectiveDashCooldown,
   computeEffectiveMaxHp,
@@ -441,7 +483,16 @@ interface EnemyEntity {
 
 interface ProjectileEntity {
   owner: 'player' | 'enemy';
-  kind: 'spectral_dagger' | 'mage_bolt' | 'void_bolt' | 'void_reaper_bolt' | 'crossfire_bolt' | 'hades_cast';
+  kind:
+    | 'spectral_dagger'
+    | 'mage_bolt'
+    | 'void_bolt'
+    | 'void_reaper_bolt'
+    | 'crossfire_bolt'
+    | 'hades_cast'
+    | 'staff_bolt'
+    | 'staff_comet'
+    | 'sanctum_bolt';
   sourceName?: string;
   x: number;
   y: number;
@@ -463,6 +514,11 @@ interface ProjectileEntity {
   castId?: number;
   bladeIndex?: number;
   bladeCount?: number;
+  appliesFractureMark?: boolean;
+  consumesFractureMarks?: boolean;
+  explosionRadius?: number;
+  ricochetRemaining?: number;
+  weaponStep?: 1 | 2 | 3;
   mesh: THREE.Object3D;
 }
 
@@ -587,6 +643,7 @@ export class ShadowstepEngine {
   private ghostHp = COMBAT_CONSTANTS.playerMaxHp;
   private specialAnimTimer = 0;
   private specialAnimClip:
+    | 'Attack3'
     | 'ThrowDagger'
     | 'GbRuptureRelease'
     | 'VrNullshotFire'
@@ -619,6 +676,18 @@ export class ShadowstepEngine {
   private activeTitanLeap: TitanLeapState | null = null;
   private activeBulletStorm: BulletStormState | null = null;
   private activeSoulReap: SoulReapState | null = null;
+  private soulReapTetherIds: string[] = [];
+  private tutorialState: TutorialLobbyState | null = null;
+  // Per-weapon unique F-Ultimate runtime states (zero shared AoE clones!)
+  private activePhantomWaltz: PhantomWaltzState | null = null;
+  private activeChronoIaido: ChronoIaidoState | null = null;
+  private activeAstralBarrage: AstralBarrageState | null = null;
+  private activeArcaneSanctum: ArcaneSanctumState | null = null;
+  private activeColossusForm: ColossusFormState | null = null;
+  private activeGunKataOverclock: GunKataOverclockState | null = null;
+  private activeReapersMark: ReapersMarkState | null = null;
+  private staffCastStep: 1 | 2 | 3 = 1;
+  private staffComboResetTimer = 0;
 
   // 3D Third-Person Action Camera & Aiming state
   private camYaw = 0;
@@ -989,16 +1058,30 @@ export class ShadowstepEngine {
     };
   }
 
+  public releasePointerLock(): void {
+    this.clearHeldInputs();
+    this.isDraggingCamera = false;
+    this.pointerLocked = false;
+    try {
+      if (document.pointerLockElement) {
+        document.exitPointerLock?.();
+      }
+    } catch {
+      // Ignore if pointer lock exit is unavailable
+    }
+    this.renderer.domElement.style.cursor = 'auto';
+    if (document.body.style.cursor === 'none') {
+      document.body.style.cursor = '';
+    }
+  }
+
   private setPhase(phase: GamePhase): void {
     this.phase = phase;
     const bodyState =
       phase === 'victory' || phase === 'defeat' ? 'gameover' : phase;
     document.body.dataset.state = bodyState;
     if (phase !== 'playing') {
-      this.clearHeldInputs();
-      if (document.pointerLockElement === this.renderer.domElement) {
-        document.exitPointerLock?.();
-      }
+      this.releasePointerLock();
     }
     // Keep full 3D ceilings, beams, lights, and walls visible in 3rd-person view
     this.syncIsometricCutawayVisibility(false);
@@ -1039,6 +1122,7 @@ export class ShadowstepEngine {
     this.corruptionMods = computeCorruptionEffects([]);
     this.clearSpecialArenaVisuals();
 
+    this.tutorialState = null;
     this.encounterMode = 'anchor_hub';
     this.applyActiveWorld('anchor_hub');
     this.chamberDoors?.setDoors([], false);
@@ -1102,15 +1186,200 @@ export class ShadowstepEngine {
     }
   }
 
+  /**
+   * Launches the interactive 3D Tutorial Lobby inside The Anchor hall with full combat enabled,
+   * 3 auto-respawning Training Dummies, instant F-Ultimate charge, live 1-7 weapon switching,
+   * and a 6-step guided mechanics checklist.
+   */
+  public startTutorialLobby(requestLock = true): void {
+    if (requestLock) {
+      this.audio.unlock();
+    }
+    if (this.activeOfficialRunId) {
+      this.profileService.abandonActiveRun(this.stats.elapsedSeconds);
+      this.activeOfficialRunId = null;
+    }
+    this.lastResidueGain = null;
+    this.lastOfficialRunResults = null;
+    this.activeChamberEvent = null;
+    this.fractureTrialActive = false;
+    this.sanctuaryMaxHpBonus = 0;
+    this.corruptionMods = computeCorruptionEffects([]);
+    this.clearSpecialArenaVisuals();
+    resetHubInteractionState(this.hubState);
+    this.hubTransitionProgress = 0;
+
+    this.encounterMode = 'tutorial_lobby';
+    this.applyActiveWorld('anchor_hub');
+    this.chamberDoors?.setDoors([], false);
+
+    const selectedWeapon = this.devWeaponOverride ?? this.profileService.getSelectedWeapon();
+    this.activeRunLoadout = createRunLoadoutSnapshot(selectedWeapon, null, null);
+    this.permanentMods = NEUTRAL_PERMANENT_MODIFIERS;
+    this.anomalyRun = createInitialAnomalyRunState(4041);
+    this.anomalyRun.active = false;
+    this.boonMods = computeBoonModifiers([]);
+    this.dashMaxCharges = 2;
+    this.dashCharges = 2;
+    this.dashRechargeTimer = 0;
+    this.dashStrikeWindowTimer = 0;
+    this.synergyToast = null;
+
+    this.resetPlayerAndSceneAt(
+      TUTORIAL_PLAYER_SPAWN.x,
+      TUTORIAL_PLAYER_SPAWN.y,
+      TUTORIAL_PLAYER_SPAWN.z,
+      TUTORIAL_PLAYER_SPAWN.yaw,
+      true,
+      selectedWeapon
+    );
+
+    this.tutorialState = createInitialTutorialLobbyState(selectedWeapon);
+    // Start with full 4-bar Ultimate Gauge so players can immediately test every weapon's F Ultimate!
+    this.hadesSkills.callGauge = 100;
+    this.hadesSkills.callActive = false;
+    this.hadesSkills.callRemaining = 0;
+
+    for (const spawn of TUTORIAL_DUMMY_SPAWNS) {
+      this.spawnTutorialDummy(spawn.id);
+    }
+
+    this.syncAnchorHubVisuals();
+    this.clearHeldInputs();
+    this.setPhase('playing');
+    this.showBanner(
+      'TUTORIAL LOBBY',
+      'Practice LMB · RMB · E Skill · F Ultimate · Press 1–7 to try all 7 weapons',
+      4.0
+    );
+    this.camYaw = TUTORIAL_PLAYER_SPAWN.yaw;
+    this.camPitch = THIRD_PERSON_CAMERA_CONFIG.defaultPitch;
+    this.emitHudSnapshot();
+    if (requestLock) {
+      try {
+        this.renderer.domElement.requestPointerLock?.();
+      } catch {
+        // Ignore if pointer lock is blocked
+      }
+    }
+  }
+
+  public equipTutorialWeapon(weaponId: WeaponId): void {
+    if (this.encounterMode !== 'tutorial_lobby') return;
+    if (!isValidWeaponId(weaponId)) return;
+    this.combat.weapon = weaponId;
+    this.activeRunLoadout = createRunLoadoutSnapshot(weaponId, null, null);
+    this.clearAllActiveWeaponUltimates();
+    this.weaponSkillCooldown = 0;
+    this.combat.blinkCooldown = 0;
+    this.combat.markCooldown = 0;
+    this.combat.specialCooldown = 0;
+    this.combat.specialCharging = false;
+    this.combat.specialChargeTime = 0;
+    this.combat.attackTimer = 0;
+    this.combat.attackStep = 0;
+    this.combat.attackPhase = 'none';
+    this.combat.comboResetTimer = 0;
+    this.staffCastStep = 1;
+    this.staffComboResetTimer = 0;
+    this.hadesSkills.callGauge = 100;
+    this.hadesSkills.callActive = false;
+    this.hadesSkills.callRemaining = 0;
+    resetWeaponHeatState(this.weaponHeat);
+    this.playerRig.setWeaponVisuals(weaponId);
+    this.playerRig.setWeaponHeatVisual(0, false);
+    this.playerRig.setScytheExtension(0, 0);
+    this.playerRig.clearChoreography();
+    this.playerAccentLight.color.setHex(getWeaponDefinition(weaponId).accentInt);
+    this.playerRig.update(0.016);
+    this.vfx.spawnShockwaveRing(
+      this.px,
+      this.py,
+      this.pz,
+      2.6,
+      getWeaponDefinition(weaponId).accentInt,
+      0.34,
+      true
+    );
+    this.audio.playHubStationChime();
+    if (this.tutorialState) {
+      recordTutorialEvent(this.tutorialState, { type: 'switch_weapon', weaponId });
+    }
+    const wDef = getWeaponDefinition(weaponId);
+    const kit = getWeaponSkillKit(weaponId);
+    this.showBanner(
+      wDef.name.toUpperCase(),
+      `${kit.stanceLabel} · E: ${kit.eSkill.name} · F: ${kit.ultimate.name}`,
+      2.4
+    );
+    this.emitHudSnapshot();
+  }
+
+  public refillTutorialSkills(): void {
+    if (this.encounterMode !== 'tutorial_lobby') return;
+    this.weaponSkillCooldown = 0;
+    this.combat.blinkCooldown = 0;
+    this.combat.markCooldown = 0;
+    this.combat.specialCooldown = 0;
+    this.dashCharges = this.dashMaxCharges;
+    this.dashRechargeTimer = 0;
+    this.hadesSkills.callGauge = 100;
+    this.combat.hp = this.combat.maxHp;
+    this.ghostHp = this.combat.maxHp;
+    resetWeaponHeatState(this.weaponHeat);
+    for (const spawn of TUTORIAL_DUMMY_SPAWNS) {
+      const existing = this.enemies.find((e) => e.id === spawn.id && e.aiState !== 'dead');
+      if (!existing) {
+        this.spawnTutorialDummy(spawn.id);
+      } else {
+        existing.hp = existing.maxHp;
+        existing.x = spawn.position.x;
+        existing.z = spawn.position.z;
+        existing.rig.root.position.set(existing.x, existing.y, existing.z);
+      }
+    }
+    this.tutorialState?.dummyRespawnTimers.clear();
+    this.audio.playBlinkRefresh();
+    this.vfx.spawnShockwaveRing(this.px, this.py, this.pz, 3.2, 0x38e8f2, 0.34, true);
+    this.emitHudSnapshot();
+  }
+
+  private spawnTutorialDummy(spawnId: string): void {
+    const spec = TUTORIAL_DUMMY_SPAWNS.find((s) => s.id === spawnId);
+    if (!spec) return;
+    for (let i = this.enemies.length - 1; i >= 0; i--) {
+      if (this.enemies[i].id === spawnId) {
+        this.scene.remove(this.enemies[i].rig.root);
+        this.enemies[i].rig.dispose();
+        this.enemies.splice(i, 1);
+      }
+    }
+    this.spawnEnemyEntity({
+      id: spec.id,
+      variant: 'hollow',
+      x: spec.position.x,
+      z: spec.position.z,
+      yaw: Math.PI,
+      strafeDir: 1,
+      cooldown: 99,
+      patrolPoints: [],
+      patrolling: false,
+    });
+    const spawned = this.enemies[this.enemies.length - 1];
+    if (spawned && spawned.id === spec.id) {
+      spawned.name = spec.label;
+      spawned.hp = spec.maxHp;
+      spawned.maxHp = spec.maxHp;
+      this.vfx.spawnShockwaveRing(spec.position.x, 0, spec.position.z, 2.2, 0x38e8f2, 0.32, true);
+    }
+  }
+
   public setHubModalOpen(stationId: HubStationId | null): void {
     if (stationId === null) {
       closeHubStationModal(this.hubState);
     } else {
       this.hubState.activeModalStation = stationId;
-      this.clearHeldInputs();
-      if (document.pointerLockElement === this.renderer.domElement) {
-        document.exitPointerLock?.();
-      }
+      this.releasePointerLock();
     }
     this.syncAnchorHubVisuals();
     this.emitHudSnapshot();
@@ -1159,6 +1428,7 @@ export class ShadowstepEngine {
     if (requestLock) {
       this.audio.unlock();
     }
+    this.tutorialState = null;
     resetHubInteractionState(this.hubState);
     this.hubTransitionProgress = 0;
     this.encounterMode = 'anomaly_run';
@@ -1186,6 +1456,7 @@ export class ShadowstepEngine {
     if (requestLock) {
       this.audio.unlock();
     }
+    this.tutorialState = null;
     if (this.encounterMode !== 'main' || this.phase === 'victory' || this.phase === 'defeat') {
       this.encounterMode = 'main';
       this.resetRunState();
@@ -1674,6 +1945,7 @@ export class ShadowstepEngine {
     this.activeTitanLeap = null;
     this.activeBulletStorm = null;
     this.activeSoulReap = null;
+    this.clearAllActiveWeaponUltimates();
     resetTransientWeaponCombatState(this.combat);
     resetHadesCastForChamber(this.hadesSkills);
     this.playerRig.clearChoreography();
@@ -1816,6 +2088,7 @@ export class ShadowstepEngine {
     if (result.ok && (this.phase === 'title' || this.encounterMode === 'anchor_hub')) {
       this.combat.weapon = result.weaponId;
       this.activeRunLoadout = this.profileService.getRunLoadoutSnapshot();
+      this.clearAllActiveWeaponUltimates();
       this.playerRig.setWeaponVisuals(result.weaponId);
       this.playerRig.setWeaponHeatVisual(0, false);
       this.playerRig.setScytheExtension(0, 0);
@@ -2051,6 +2324,10 @@ export class ShadowstepEngine {
       this.enterAnchorHub(false);
       return;
     }
+    if (this.encounterMode === 'tutorial_lobby') {
+      this.startTutorialLobby(false);
+      return;
+    }
     this.resetRunState();
     this.setPhase('playing');
     if (this.encounterMode === 'anomaly_run') {
@@ -2203,7 +2480,11 @@ export class ShadowstepEngine {
     this.activeTitanLeap = null;
     this.activeBulletStorm = null;
     this.activeSoulReap = null;
+    this.soulReapTetherIds = [];
+    this.clearAllActiveWeaponUltimates();
     this.vrShotStep = 1;
+    this.staffCastStep = 1;
+    this.staffComboResetTimer = 0;
     this.playerRig.clearChoreography();
     if (resetStats) {
       this.hadesSkills = createInitialHadesSkillsState();
@@ -2525,7 +2806,9 @@ export class ShadowstepEngine {
     this.currentSwingIsDashStrike = false;
 
     const arenaSpec =
-      this.encounterMode !== 'main' && this.encounterMode !== 'anchor_hub'
+      this.encounterMode !== 'main' &&
+      this.encounterMode !== 'anchor_hub' &&
+      this.encounterMode !== 'tutorial_lobby'
         ? getArenaModeSpec(this.encounterMode)
         : null;
     const spawn =
@@ -2880,6 +3163,21 @@ export class ShadowstepEngine {
 
     if (this.phase !== 'playing') return;
 
+    // Tutorial Lobby live hotkeys: 1-7 switch across all 7 weapons, G refills cooldowns & Ultimate gauge!
+    if (this.encounterMode === 'tutorial_lobby') {
+      const hotkeyWeapon = TUTORIAL_WEAPON_HOTKEYS[code];
+      if (hotkeyWeapon) {
+        e.preventDefault();
+        this.equipTutorialWeapon(hotkeyWeapon);
+        return;
+      }
+      if (code === 'KeyG') {
+        e.preventDefault();
+        this.refillTutorialSkills();
+        return;
+      }
+    }
+
     if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(code)) {
       e.preventDefault();
     }
@@ -2935,6 +3233,7 @@ export class ShadowstepEngine {
   private onMouseDown = (e: MouseEvent) => {
     if (this.phase !== 'playing') return;
     if (this.encounterMode === 'anchor_hub' && isHubInputSuppressed(this.hubState)) return;
+    if (document.querySelector('[role="dialog"]')) return;
     if (e.target !== this.renderer.domElement) return;
     this.audio.unlock();
 
@@ -3003,7 +3302,18 @@ export class ShadowstepEngine {
   };
 
   private onPointerLockChange = () => {
-    this.pointerLocked = document.pointerLockElement === this.renderer.domElement;
+    const locked = document.pointerLockElement === this.renderer.domElement;
+    if (
+      locked &&
+      (this.phase !== 'playing' ||
+        (this.encounterMode === 'anchor_hub' && isHubInputSuppressed(this.hubState)) ||
+        Boolean(document.querySelector('[role="dialog"]')))
+    ) {
+      this.releasePointerLock();
+      this.emitHudSnapshot();
+      return;
+    }
+    this.pointerLocked = locked;
     this.emitHudSnapshot();
   };
 
@@ -3104,7 +3414,7 @@ export class ShadowstepEngine {
           this.showBanner('ENTERING RUN', 'Breaching sector...', 1.1);
         } else {
           this.audio.playHubStationChime();
-          this.clearHeldInputs();
+          this.releasePointerLock();
           this.callbacks.onOpenHubStation?.(activePrompt.stationId);
         }
         this.emitHudSnapshot();
@@ -3263,6 +3573,25 @@ export class ShadowstepEngine {
     }
     this.stepActiveWeaponESkills(dt);
 
+    // Step Tutorial Lobby dummy respawns, gentle HP sustain, and fast F-Ultimate auto-refill
+    if (this.encounterMode === 'tutorial_lobby' && this.tutorialState) {
+      const respawnIds = stepTutorialDummyRespawns(this.tutorialState, dt);
+      for (const id of respawnIds) {
+        this.spawnTutorialDummy(id);
+      }
+      if (this.combat.hp < this.combat.maxHp) {
+        this.combat.hp = Math.min(this.combat.maxHp, this.combat.hp + 18 * dt);
+      }
+      if (!this.hadesSkills.callActive && this.hadesSkills.callGauge < 100) {
+        this.tutorialState.ultimateAutoRefillTimer += dt;
+        if (this.tutorialState.ultimateAutoRefillTimer >= TUTORIAL_ULT_REFILL_DELAY_SEC) {
+          this.hadesSkills.callGauge = Math.min(100, this.hadesSkills.callGauge + 85 * dt);
+        }
+      } else {
+        this.tutorialState.ultimateAutoRefillTimer = 0;
+      }
+    }
+
     // Smoothly align camera behind the player during Shadow Blink arrival so the backstab combo is framed clearly
     if (this.blinkCamAlignTimer > 0) {
       this.blinkCamAlignTimer = Math.max(0, this.blinkCamAlignTimer - dt);
@@ -3341,8 +3670,19 @@ export class ShadowstepEngine {
       }
     }
 
-    // Step combat state machine
-    const combatTick = stepPlayerCombat(this.combat, dt);
+    if (this.staffComboResetTimer > 0) {
+      this.staffComboResetTimer = Math.max(0, this.staffComboResetTimer - dt);
+      if (this.staffComboResetTimer <= 0) {
+        this.staffCastStep = 1;
+      }
+    }
+
+    // Step combat state machine (Colossus Form accelerates Gravebreaker swings +45%!)
+    const combatDt =
+      this.combat.weapon === 'gravebreaker' && this.activeColossusForm
+        ? dt * COLOSSUS_FORM_CONFIG.swingSpeedMultiplier
+        : dt;
+    const combatTick = stepPlayerCombat(this.combat, combatDt);
     if (combatTick.startedCombo) {
       this.onPrimarySwingStarted(combatTick.startedCombo);
     }
@@ -3375,6 +3715,9 @@ export class ShadowstepEngine {
           combatTick.enteredActive.step,
           !!combatTick.enteredActive.isDashStrike
         );
+        if (this.activeColossusForm) {
+          this.fireColossusSwingShockwave(combatTick.enteredActive.step);
+        }
       } else if (activeWeaponDef.visualAudio.slashVfxId === 'rift_scythe_arc') {
         this.vfx.spawnRiftScytheArc(
           this.px,
@@ -3410,7 +3753,7 @@ export class ShadowstepEngine {
       }
     }
 
-    // Basic Attack (LMB or J) — Void Reapers continuous Twin Fire OR Hades Hold-to-Combo & Mid-Dash Dash-Strike!
+    // Basic Attack (LMB or J) — Ranged weapons (Void Reapers, Void Bow, Resonance Staff Spellcasting!) OR Melee Combos
     if (activeWeaponDef.mechanics.ranged) {
       const fireHeld = this.lmbHeld || this.keys.has('KeyJ');
       if (
@@ -3420,7 +3763,9 @@ export class ShadowstepEngine {
         !this.combat.specialCharging &&
         this.combat.specialRecoveryTimer <= 0
       ) {
-        if (!activeWeaponDef.mechanics.usesAnomalyHeat || canFireVoidReaperPrimary(this.weaponHeat)) {
+        if (this.combat.weapon === 'resonance_staff') {
+          this.fireResonanceStaffSpell(activeWeaponDef.mechanics.ranged);
+        } else if (!activeWeaponDef.mechanics.usesAnomalyHeat || canFireVoidReaperPrimary(this.weaponHeat)) {
           this.fireVoidReaperPrimaryShot(activeWeaponDef.mechanics.ranged);
         } else if (this.lmbJustPressed || this.justPressed.has('KeyJ')) {
           this.audio.playOverheatVent();
@@ -3468,6 +3813,7 @@ export class ShadowstepEngine {
       if (this.rmbJustPressed || this.justPressed.has('KeyK')) {
         if (this.combat.markCooldown <= 0) {
           this.throwSpectralDagger();
+          if (this.tutorialState) recordTutorialEvent(this.tutorialState, { type: 'special_rmb' });
         }
       }
     } else if (activeWeaponDef.special.kind === 'charge_shockwave') {
@@ -3501,6 +3847,7 @@ export class ShadowstepEngine {
             this.specialRequireRelease = true;
           }
           this.releaseGravebreakerRupture();
+          if (this.tutorialState) recordTutorialEvent(this.tutorialState, { type: 'special_rmb' });
         }
       } else {
         this.vfx.updateRuptureTelegraph(false, 0, 0, 0, 0, 0, 1, 1);
@@ -3525,6 +3872,7 @@ export class ShadowstepEngine {
         this.playerYaw += shortestAngleDiff(this.playerYaw, desiredYaw) * (1 - Math.exp(-18 * dt));
         if (this.combat.specialChargeTime >= activeWeaponDef.special.chargeSec) {
           this.fireVoidReaperNullshot(activeWeaponDef.special);
+          if (this.tutorialState) recordTutorialEvent(this.tutorialState, { type: 'special_rmb' });
         }
       }
     } else if (activeWeaponDef.special.kind === 'event_horizon_field') {
@@ -3534,6 +3882,7 @@ export class ShadowstepEngine {
         this.combat.dashTimer <= 0
       ) {
         this.castRiftScytheEventHorizon(activeWeaponDef.special);
+        if (this.tutorialState) recordTutorialEvent(this.tutorialState, { type: 'special_rmb' });
       }
     }
 
@@ -3567,6 +3916,7 @@ export class ShadowstepEngine {
 
     if (this.dashBufferTimer > 0 && this.dashCharges > 0 && this.combat.dashTimer <= 0) {
       this.dashBufferTimer = 0;
+      if (this.tutorialState) recordTutorialEvent(this.tutorialState, { type: 'dash' });
       const startX = this.px;
       const startY = this.py;
       const startZ = this.pz;
@@ -3605,8 +3955,10 @@ export class ShadowstepEngine {
         dirZ: this.combat.dashDirZ,
       });
 
-      // Ranged Dash-Shot Burst: Void Reapers Crossfire OR Void Bow twin snap-arrows mid-dash!
-      if (
+      // Ranged Dash-Shot Burst: Void Reapers Crossfire, Void Bow snap-arrows, OR Resonance Staff Blink Cast!
+      if (this.combat.weapon === 'resonance_staff') {
+        this.fireResonanceStaffDashCast();
+      } else if (
         (this.combat.weapon === 'void_reapers' && !this.weaponHeat.overheated) ||
         this.combat.weapon === 'void_bow'
       ) {
@@ -3812,7 +4164,7 @@ export class ShadowstepEngine {
       }
     }
 
-    // Step Hades Cast (lodge expiry, crystal magnetization & pickup) and active Call overdrive lightning storm!
+    // Step Hades Cast (lodge expiry, crystal magnetization & pickup) and per-weapon unique F Ultimates!
     const hadesStep = stepHadesSkills(
       this.hadesSkills,
       dt,
@@ -3822,26 +4174,24 @@ export class ShadowstepEngine {
         return target ? { x: target.x, y: target.y, z: target.z } : null;
       }
     );
-    if (this.hadesSkills.callActive) {
-      this.combat.invulnTimer = Math.max(this.combat.invulnTimer, 0.14);
-    }
     if (hadesStep.pickedUpCrystals > 0) {
       this.audio.playHadesCastPickup();
       this.vfx.spawnGroundSigilBurst(this.px, this.py, this.pz, 2.0, 0xf43f5e, 0x38e8f2, 0.24);
       this.emitHudSnapshot();
     }
-    if (hadesStep.shouldFireCallBolt) {
-      this.fireHadesCallStormBolts();
-    }
+    this.stepActiveWeaponUltimates(dt);
     if (hadesStep.callEnded || hadesStep.expiredLodges > 0) {
       this.emitHudSnapshot();
     }
 
+    // Chrono Iaido time dilation slows all enemies & enemy projectiles to 22% speed!
+    const enemyDt = this.activeChronoIaido ? dt * this.activeChronoIaido.timeScale : dt;
+
     // Update projectiles, ground hazards, encounter director, and enemy AI
-    this.updateProjectiles(dt);
-    this.updateGroundHazards(dt);
+    this.updateProjectiles(dt, enemyDt);
+    this.updateGroundHazards(enemyDt);
     this.updateEncounterDirector();
-    this.updateEnemies(dt);
+    this.updateEnemies(enemyDt);
 
     // Clear per-tick edge inputs
     this.justPressed.clear();
@@ -3946,243 +4296,602 @@ export class ShadowstepEngine {
     this.emitHudSnapshot();
   }
 
+  private clearAllActiveWeaponUltimates(): void {
+    this.activePhantomWaltz = null;
+    this.activeChronoIaido = null;
+    this.activeAstralBarrage = null;
+    this.activeArcaneSanctum = null;
+    this.activeColossusForm = null;
+    this.activeGunKataOverclock = null;
+    this.activeReapersMark = null;
+    this.playerRig.setUltimateVisuals(this.combat.weapon, false, false);
+  }
+
   private tryActivateCall(): void {
     const res = tryActivateHadesCall(this.hadesSkills);
     if (!res.activated) return;
 
     const kit = getWeaponSkillKit(this.combat.weapon);
     const ult = kit.ultimate;
-    const primaryInt = res.isGreater ? ult.greaterBoltColorInt : ult.primaryInt;
+    const isGreater = res.isGreater;
+    const ultDuration = isGreater ? ult.greaterDurationSec : ult.durationSec;
+    this.hadesSkills.callRemaining = ultDuration;
+    this.hadesSkills.callActive = true;
+
+    const primaryInt = ult.primaryInt;
     const secondaryInt = ult.secondaryInt;
-    const burstRadius = res.isGreater ? ult.burstRadius + 1.5 : ult.burstRadius;
-    const burstDamage = res.isGreater ? ult.greaterBurstDamage : ult.burstDamage;
-
-    this.combat.invulnTimer = Math.max(this.combat.invulnTimer, res.durationSec);
-    this.hitstopTimer = Math.max(this.hitstopTimer, res.isGreater ? 0.13 : 0.065);
-    this.camShakeTrauma = Math.min(1, this.camShakeTrauma + (res.isGreater ? 0.88 : 0.48));
-    this.applyDirectionalCameraImpulse(0, 0, 0, res.isGreater ? 0.18 : 0.09);
-
-    const clip: 'HadesGreaterCall' | 'HadesCall' = res.isGreater ? 'HadesGreaterCall' : 'HadesCall';
-    this.specialAnimClip = clip;
-    this.specialAnimTimer = res.isGreater ? 0.62 : 0.42;
-    this.playerRig.playClip(clip, 0.04, 1.0, true, true);
-    this.playerRig.triggerChoreography(
-      res.isGreater ? 'hades_call_greater' : 'hades_call_partial',
-      res.isGreater ? 0.68 : 0.46
-    );
-    this.audio.playHadesCallActivate(res.isGreater);
-    this.vfx.spawnCallActivationBurst(this.px, this.py, this.pz, res.isGreater);
-    this.vfx.spawnGroundSigilBurst(
-      this.px,
-      this.py,
-      this.pz,
-      burstRadius,
-      primaryInt,
-      secondaryInt,
-      res.isGreater ? 0.68 : 0.46
-    );
-    this.vfx.spawnBurst(
-      this.px,
-      this.py + 1.25,
-      this.pz,
-      res.isGreater ? 34 : 22,
-      primaryInt,
-      8.5,
-      1.15,
-      -4
-    );
-
     const callSeq = this.hadesSkills.callActivationSeq;
     const weaponId = this.combat.weapon;
+    if (this.tutorialState) {
+      recordTutorialEvent(this.tutorialState, { type: 'ultimate_f' });
+    }
 
-    // Weapon-specific Ultimate signature activation effects!
+    this.clearAllActiveWeaponUltimates();
+    this.hitstopTimer = Math.max(this.hitstopTimer, isGreater ? 0.09 : 0.05);
+    this.camShakeTrauma = Math.min(1, this.camShakeTrauma + (isGreater ? 0.62 : 0.34));
+    this.applyDirectionalCameraImpulse(0, 0, 0, isGreater ? 0.14 : 0.08);
+    this.audio.playHadesCallActivate(isGreater);
+
+    const clip: 'HadesGreaterCall' | 'HadesCall' = isGreater ? 'HadesGreaterCall' : 'HadesCall';
+    this.specialAnimClip = clip;
+    this.specialAnimTimer = isGreater ? 0.42 : 0.3;
+    this.playerRig.playClip(clip, 0.04, 1.15, true, true);
+    this.vfx.spawnBurst(this.px, this.py + 1.25, this.pz, isGreater ? 26 : 16, primaryInt, 7.2, 1.0, -3);
+
+    // 7 Completely Unique Weapon Ultimates — ZERO shared AoE bursts!
     if (weaponId === 'spectral_daggers') {
-      // Eclipse Barrage: refreshes Shadow Blink immediately + cross-slash burst
+      // 1. PHANTOM WALTZ: Omnislash behind-the-back teleport chain (no static AoE!)
+      this.combat.invulnTimer = Math.max(this.combat.invulnTimer, ultDuration + 0.18);
       this.combat.blinkCooldown = 0;
-      this.vfx.spawnComboSlash(this.px, this.py, this.pz, this.playerYaw, 3, false);
+      this.activePhantomWaltz = createPhantomWaltzState(callSeq, isGreater);
+      this.vfx.spawnBlinkDeparture(this.px, this.py, this.pz, this.playerYaw);
     } else if (weaponId === 'phase_blade') {
-      // Dimension Sever: colossal electric-violet cross-rift + delayed Judgement Cuts on all enemies in range
-      this.vfx.spawnPhaseBladeSlash(this.px, this.py, this.pz, this.playerYaw, 3, false);
-      this.vfx.spawnSlashArc(this.px, this.py, this.pz, this.playerYaw + Math.PI * 0.5, 3, 0xe879f9);
-      const hitIds: string[] = [];
-      for (const e of this.enemies) {
-        if (e.aiState !== 'dead' && e.aiState !== 'dormant' && Math.hypot(e.x - this.px, e.z - this.pz) <= burstRadius + e.radius) {
-          hitIds.push(e.id);
-        }
-      }
-      if (hitIds.length > 0) {
-        this.activeJudgementFlash = createJudgementFlashState(++this.weaponSkillSeq, hitIds, this.px, this.pz);
-      }
+      // 2. CHRONO IAIDO: Slows all enemies & enemy projectiles to 22% speed; hits stack delayed Rift Cuts!
+      this.combat.invulnTimer = Math.max(this.combat.invulnTimer, 0.45);
+      this.activeChronoIaido = createChronoIaidoState(callSeq, isGreater);
+      this.vfx.spawnGroundSigilBurst(this.px, this.py, this.pz, 9.5, primaryInt, secondaryInt, 0.65);
+      this.vfx.spawnShockwaveRing(this.px, this.py, this.pz, 10.5, primaryInt, 0.58, false);
     } else if (weaponId === 'void_bow') {
-      // Supernova Rail: colossal 26m piercing astral rail-arrow across the entire arena!
+      // 3. ASTRAL BARRAGE: Fires ONE 28m piercing Rail-Snipe along aim line + Triple-Homing Ranger Overdraw!
+      this.combat.invulnTimer = Math.max(this.combat.invulnTimer, 0.35);
+      this.activeAstralBarrage = createAstralBarrageState(callSeq, isGreater);
       const dirX = this.cursorAim.dirX;
       const dirZ = this.cursorAim.dirZ;
-      const beamRange = 26.0;
-      const endX = this.px + dirX * beamRange;
-      const endZ = this.pz + dirZ * beamRange;
+      this.playerYaw = Math.atan2(-dirX, -dirZ);
+      const railRange = ASTRAL_BARRAGE_CONFIG.railRange;
+      const railDamage = isGreater
+        ? ASTRAL_BARRAGE_CONFIG.greaterRailDamage
+        : ASTRAL_BARRAGE_CONFIG.railDamage;
+      const endX = this.px + dirX * railRange;
+      const endZ = this.pz + dirZ * railRange;
       this.vfx.spawnNullshotBeam(this.px, this.py + 1.32, this.pz, endX, this.py + 1.32, endZ, primaryInt);
-      this.vfx.spawnPiercingLance(this.px, this.py, this.pz, this.playerYaw, primaryInt, 2.4);
+      this.vfx.spawnPiercingLance(this.px, this.py, this.pz, this.playerYaw, secondaryInt, 2.6);
+      this.audio.playNullshotFire();
       for (const enemy of this.enemies) {
         if (enemy.aiState === 'dead' || enemy.aiState === 'dormant') continue;
         const relX = enemy.x - this.px;
         const relZ = enemy.z - this.pz;
         const along = relX * dirX + relZ * dirZ;
         const perp = Math.abs(relX * -dirZ + relZ * dirX);
-        if (along >= 0 && along <= beamRange && perp <= 1.6 + enemy.radius) {
-          this.damageEnemy(enemy, burstDamage, 7.2, 0.04, 0.24, primaryInt, {
+        if (along >= 0 && along <= railRange && perp <= ASTRAL_BARRAGE_CONFIG.railHalfWidth + enemy.radius) {
+          this.damageEnemy(enemy, railDamage, 6.2, 0.04, 0.22, primaryInt, {
             kind: 'hades_call',
-            poiseDamage: 54,
-            hitKey: `call_rail_${callSeq}`,
+            poiseDamage: 52,
+            hitKey: `astral_rail_${callSeq}`,
           });
         }
       }
     } else if (weaponId === 'resonance_staff') {
-      // Astral Singularity: raises Phase Veil shield, pulls enemies inward, and shatters Fracture Marks!
-      this.combat.veilActiveTimer = Math.max(this.combat.veilActiveTimer, res.isGreater ? 4.5 : 3.2);
+      // 4. ARCANE SANCTUM: Summons 2 (3 Greater) orbiting Arcane Familiars + Heal + Phase Barrier + +35% Cast Haste!
+      this.activeArcaneSanctum = createArcaneSanctumState(callSeq, isGreater);
+      this.combat.veilActiveTimer = Math.max(
+        this.combat.veilActiveTimer,
+        isGreater
+          ? ARCANE_SANCTUM_CONFIG.greaterBarrierDurationSec
+          : ARCANE_SANCTUM_CONFIG.barrierDurationSec
+      );
+      this.playerRig.setUltimateVisuals('resonance_staff', true, isGreater);
       this.audio.playMageVeilCast();
-      for (const enemy of this.enemies) {
-        if (enemy.aiState === 'dead' || enemy.aiState === 'dormant') continue;
-        const dx = this.px - enemy.x;
-        const dz = this.pz - enemy.z;
-        const d = Math.hypot(dx, dz);
-        if (d > 2.0 && d <= burstRadius + enemy.radius) {
-          const pull = Math.min(d - 1.9, 4.2);
-          const next = resolveHorizontalMovement(enemy.x, enemy.y, enemy.z, (dx / d) * pull, (dz / d) * pull, enemy.radius);
-          enemy.x = next.x;
-          enemy.z = next.z;
-        }
-        const consumed = consumeFractureMarks(this.fractureMarks, enemy.id, RIFT_SCYTHE_FRACTURE_CONFIG);
-        if (consumed.consumedStacks > 0) {
-          this.vfx.spawnFractureShatter(enemy.x, enemy.y, enemy.z, consumed.consumedStacks);
-          this.damageEnemy(enemy, Math.round(consumed.bonusDamage * 1.5), 4.0, 0.02, 0.14, 0xc084fc, {
-            kind: 'hades_call',
-            hitKey: `call_shatter_${callSeq}`,
-          });
-        }
-      }
+      this.vfx.spawnGroundSigilBurst(this.px, this.py, this.pz, 4.2, primaryInt, secondaryInt, 0.55);
     } else if (weaponId === 'gravebreaker') {
-      // Cataclysm Quake: triple cascading seismic shockwave rings!
-      this.vfx.spawnShockwaveRing(this.px, this.py, this.pz, burstRadius * 0.65, 0xf59e0b, 0.34, true);
-      this.vfx.spawnShockwaveRing(this.px, this.py, this.pz, burstRadius, 0x38e8f2, 0.52, true);
-      this.vfx.spawnGravebreakerSlash(this.px, this.py, this.pz, this.playerYaw, 3, false);
+      // 5. COLOSSUS FORM: Grow +18% taller, 60% DR + stagger immunity + +45% swing speed + directional seismic wave swings!
+      this.combat.invulnTimer = Math.max(this.combat.invulnTimer, 0.4);
+      this.activeColossusForm = createColossusFormState(callSeq, isGreater);
+      this.playerRig.setUltimateVisuals('gravebreaker', true, isGreater);
       this.audio.playRuptureRelease(1.0, { x: this.px, y: this.py + 1.0, z: this.pz });
+      this.vfx.spawnShockwaveRing(this.px, this.py, this.pz, 4.6, primaryInt, 0.42, true);
     } else if (weaponId === 'void_reapers') {
-      // Hyperion Overdrive: vents 100% Heat, locks Zero-Heat for full overdrive, fires twin rails at nearest foes!
+      // 6. GUN-KATA OVERCLOCK: Vent 100% Heat, lock Zero-Heat, +85% Fire Rate & Auto-Ricochet bullets!
       this.weaponHeat.heat = 0;
       this.weaponHeat.overheated = false;
       this.weaponHeat.overheatTimer = 0;
-      this.zeroHeatWindowTimer = Math.max(this.zeroHeatWindowTimer, res.durationSec + 1.0);
+      this.zeroHeatWindowTimer = Math.max(this.zeroHeatWindowTimer, ultDuration);
+      this.activeGunKataOverclock = createGunKataOverclockState(callSeq, isGreater);
       this.audio.playOverheatVent();
-      const nearest = this.enemies
-        .filter((e) => e.aiState !== 'dead' && e.aiState !== 'dormant')
-        .sort((a, b) => Math.hypot(a.x - this.px, a.z - this.pz) - Math.hypot(b.x - this.px, b.z - this.pz))
-        .slice(0, res.isGreater ? 4 : 2);
-      for (const foe of nearest) {
-        this.vfx.spawnNullshotBeam(this.px, this.py + 1.3, this.pz, foe.x, foe.y + 1.15, foe.z, primaryInt);
-        this.damageEnemy(foe, Math.round(burstDamage * 0.7), 5.0, 0.02, 0.16, primaryInt, {
-          kind: 'hades_call',
-          hitKey: `call_hyperion_${callSeq}_${foe.id}`,
-        });
-      }
+      this.vfx.spawnGroundSigilBurst(this.px, this.py, this.pz, 3.8, primaryInt, secondaryInt, 0.42);
     } else if (weaponId === 'rift_scythe') {
-      // Abyssal Harvest: pulls all enemies in 8.5m, stacks max Fracture Marks, shatters them & restores HP!
-      this.vfx.spawnRiftScytheArc(this.px, this.py, this.pz, this.playerYaw, 3, false);
-      this.vfx.spawnShockwaveRing(this.px, this.py, this.pz, burstRadius, 0x2dd4bf, 0.48, true);
-      let harvestedCount = 0;
-      for (const enemy of this.enemies) {
-        if (enemy.aiState === 'dead' || enemy.aiState === 'dormant') continue;
-        const dx = this.px - enemy.x;
-        const dz = this.pz - enemy.z;
-        const d = Math.hypot(dx, dz);
-        if (d <= burstRadius + enemy.radius) {
-          harvestedCount += 1;
-          if (d > 2.1) {
-            const pull = Math.min(d - 2.0, 4.6);
-            const next = resolveHorizontalMovement(enemy.x, enemy.y, enemy.z, (dx / d) * pull, (dz / d) * pull, enemy.radius);
-            enemy.x = next.x;
-            enemy.z = next.z;
-          }
-          applyFractureMark(this.fractureMarks, enemy.id, 3, RIFT_SCYTHE_FRACTURE_CONFIG, 0, 0);
-          const consumed = consumeFractureMarks(this.fractureMarks, enemy.id, RIFT_SCYTHE_FRACTURE_CONFIG);
-          if (consumed.consumedStacks > 0) {
-            this.vfx.spawnFractureShatter(enemy.x, enemy.y, enemy.z, consumed.consumedStacks);
-          }
-        }
+      // 7. REAPER'S MARK: Tether up to 4 (6 Greater) enemies with Soul Chains — 45% slow, life drain & 45% shared damage!
+      const maxLinks = isGreater ? REAPERS_MARK_CONFIG.greaterMaxTethers : REAPERS_MARK_CONFIG.maxTethers;
+      const tethered = this.enemies
+        .filter(
+          (e) =>
+            e.aiState !== 'dead' &&
+            e.aiState !== 'dormant' &&
+            Math.hypot(e.x - this.px, e.z - this.pz) <= REAPERS_MARK_CONFIG.tetherAcquireRange + e.radius
+        )
+        .sort((a, b) => Math.hypot(a.x - this.px, a.z - this.pz) - Math.hypot(b.x - this.px, b.z - this.pz))
+        .slice(0, maxLinks);
+      this.activeReapersMark = createReapersMarkState(
+        callSeq,
+        isGreater,
+        tethered.map((e) => e.id)
+      );
+      this.audio.playEventHorizonCast({ x: this.px, y: this.py + 1.1, z: this.pz });
+      for (const foe of tethered) {
+        this.vfx.spawnNullshotBeam(this.px, this.py + 1.2, this.pz, foe.x, foe.y + 1.2, foe.z, primaryInt);
+        this.vfx.spawnGroundSigilBurst(foe.x, foe.y, foe.z, 2.2, primaryInt, secondaryInt, 0.38);
       }
-      if (harvestedCount > 0) {
-        const heal = Math.min(res.isGreater ? 25 : 15, harvestedCount * 6);
-        this.combat.hp = Math.min(this.combat.maxHp, this.combat.hp + heal);
-      }
-    }
-
-    for (const enemy of this.enemies) {
-      if (enemy.aiState === 'dead' || enemy.aiState === 'dormant') continue;
-      if (Math.hypot(enemy.x - this.px, enemy.z - this.pz) <= burstRadius + enemy.radius) {
-        this.damageEnemy(
-          enemy,
-          burstDamage,
-          res.isGreater ? 7.8 : 5.2,
-          res.isGreater ? 0.045 : 0.025,
-          res.isGreater ? 0.25 : 0.14,
-          primaryInt,
-          {
-            kind: 'hades_call',
-            poiseDamage: weaponId === 'gravebreaker' ? 88 : 42,
-            hitKey: `call_burst_${callSeq}`,
-          }
-        );
+      if (tethered.length === 0) {
+        this.vfx.spawnShockwaveRing(this.px, this.py, this.pz, 6.0, primaryInt, 0.36, false);
       }
     }
 
     this.showBanner(
-      res.isGreater ? ult.greaterName : ult.name.toUpperCase(),
-      res.isGreater ? `${kit.archetypeTag} · Greater Overdrive` : `${kit.archetypeTag} · Overdrive`,
-      res.isGreater ? 2.2 : 1.5
+      isGreater ? ult.greaterName : ult.name.toUpperCase(),
+      isGreater ? `${kit.archetypeTag} · Greater Ultimate` : `${kit.archetypeTag} · Ultimate`,
+      isGreater ? 2.2 : 1.5
     );
     this.emitHudSnapshot();
   }
 
-  private fireHadesCallStormBolts(): void {
-    const isGreater = this.hadesSkills.callIsGreater;
-    const kit = getWeaponSkillKit(this.combat.weapon);
-    const ult = kit.ultimate;
-    const maxTargets = isGreater ? 2 : 1;
-    const range = HADES_SKILLS_CONFIG.callBoltRange;
+  private stepActiveWeaponUltimates(dt: number): void {
+    // 1. Spectral Daggers — Phantom Waltz Omnislash Teleport Chain
+    if (this.activePhantomWaltz) {
+      const pw = this.activePhantomWaltz;
+      const step = stepPhantomWaltz(pw, dt);
+      for (const strike of step.triggeredStrikes) {
+        this.executePhantomWaltzStrike(pw, strike.index, strike.isFinal, strike.damage);
+      }
+      if (step.finished && this.activePhantomWaltz === pw) {
+        this.activePhantomWaltz = null;
+        this.combat.blinkCooldown = 0;
+        this.hadesSkills.callActive = false;
+        this.hadesSkills.callRemaining = 0;
+        this.emitHudSnapshot();
+      }
+    }
 
+    // 2. Phase Blade — Chrono Iaido Time Dilation + Delayed Rift Cut Detonation
+    if (this.activeChronoIaido) {
+      const ci = this.activeChronoIaido;
+      const step = stepChronoIaido(ci, dt);
+      if (step.finished && this.activeChronoIaido === ci) {
+        this.activeChronoIaido = null;
+        this.hadesSkills.callActive = false;
+        this.hadesSkills.callRemaining = 0;
+        if (step.detonations.length > 0) {
+          this.audio.playDaggerSwing(3, false);
+          this.hitstopTimer = Math.max(this.hitstopTimer, 0.09);
+          this.camShakeTrauma = Math.min(1, this.camShakeTrauma + 0.58);
+        }
+        for (const det of step.detonations) {
+          const enemy = this.enemies.find((e) => e.id === det.enemyId && e.aiState !== 'dead');
+          if (!enemy) continue;
+          this.vfx.spawnPhaseBladeSlash(enemy.x, enemy.y, enemy.z, this.playerYaw, 3, false);
+          this.vfx.spawnSlashArc(enemy.x, enemy.y, enemy.z, this.playerYaw + Math.PI * 0.5, 3, 0xf0abfc);
+          this.vfx.spawnShockwaveRing(enemy.x, enemy.y, enemy.z, 3.4, 0xa855f7, 0.36, true);
+          this.damageEnemy(enemy, det.damage, 4.8, 0.03, 0.18, 0xe879f9, {
+            kind: 'hades_call',
+            poiseDamage: det.stacks * 16,
+            hitKey: `chrono_det_${ci.castSeq}_${enemy.id}`,
+          });
+          this.spawnDamagePopup(
+            enemy.x,
+            enemy.y + 2.5,
+            enemy.z,
+            det.damage,
+            'finisher',
+            `CHRONO CUT ×${det.stacks}`,
+            true,
+            0,
+            0
+          );
+        }
+        this.emitHudSnapshot();
+      }
+    }
+
+    // 3. Void Bow — Astral Barrage Overdraw timer
+    if (this.activeAstralBarrage) {
+      const ab = this.activeAstralBarrage;
+      const step = stepAstralBarrage(ab, dt);
+      if (step.finished && this.activeAstralBarrage === ab) {
+        this.activeAstralBarrage = null;
+        this.hadesSkills.callActive = false;
+        this.hadesSkills.callRemaining = 0;
+        this.emitHudSnapshot();
+      }
+    }
+
+    // 4. Resonance Staff — Arcane Sanctum Orbiting Familiar Turrets + Heal
+    if (this.activeArcaneSanctum) {
+      const as = this.activeArcaneSanctum;
+      const step = stepArcaneSanctum(as, dt);
+      if (step.healAmount > 0 && this.combat.hp < this.combat.maxHp) {
+        this.combat.hp = Math.min(this.combat.maxHp, this.combat.hp + step.healAmount);
+      }
+      for (const famIdx of step.firedFamiliarIndices) {
+        const offset = step.familiarOffsets[famIdx] ?? { dx: 1.2, dy: 1.55, dz: 0 };
+        const originX = this.px + offset.dx;
+        const originY = this.py + offset.dy;
+        const originZ = this.pz + offset.dz;
+        const target = this.enemies
+          .filter(
+            (e) =>
+              e.aiState !== 'dead' &&
+              e.aiState !== 'dormant' &&
+              Math.hypot(e.x - this.px, e.z - this.pz) <= ARCANE_SANCTUM_CONFIG.targetRange
+          )
+          .sort((a, b) => Math.hypot(a.x - originX, a.z - originZ) - Math.hypot(b.x - originX, b.z - originZ))[0];
+        if (target) {
+          const dx = target.x - originX;
+          const dy = target.y + 1.15 - originY;
+          const dz = target.z - originZ;
+          const len = Math.hypot(dx, dy, dz) || 1;
+          const mesh = new THREE.Mesh(this.mageBoltGeo, this.mageBoltMat);
+          mesh.scale.setScalar(0.95);
+          mesh.position.set(originX, originY, originZ);
+          this.scene.add(mesh);
+          this.projectiles.push({
+            owner: 'player',
+            kind: 'sanctum_bolt',
+            x: originX,
+            y: originY,
+            z: originZ,
+            vx: (dx / len) * ARCANE_SANCTUM_CONFIG.boltSpeed,
+            vy: (dy / len) * ARCANE_SANCTUM_CONFIG.boltSpeed,
+            vz: (dz / len) * ARCANE_SANCTUM_CONFIG.boltSpeed,
+            age: 0,
+            maxAge: 1.15,
+            damage: as.isGreater ? ARCANE_SANCTUM_CONFIG.greaterBoltDamage : ARCANE_SANCTUM_CONFIG.boltDamage,
+            radius: 0.36,
+            homingTargetId: target.id,
+            appliesFractureMark: true,
+            castId: ++this.reaperShotSeq,
+            mesh,
+          });
+          this.vfx.spawnBurst(originX, originY, originZ, 5, 0xe879f9, 3.2, 0.5, 0);
+          this.audio.playMageBoltCast();
+        }
+      }
+      if (step.finished && this.activeArcaneSanctum === as) {
+        this.activeArcaneSanctum = null;
+        this.playerRig.setUltimateVisuals('resonance_staff', false, false);
+        this.hadesSkills.callActive = false;
+        this.hadesSkills.callRemaining = 0;
+        this.emitHudSnapshot();
+      }
+    }
+
+    // 5. Gravebreaker — Colossus Form Giant Titan Timer
+    if (this.activeColossusForm) {
+      const cf = this.activeColossusForm;
+      const step = stepColossusForm(cf, dt);
+      if (step.finished && this.activeColossusForm === cf) {
+        this.activeColossusForm = null;
+        this.playerRig.setUltimateVisuals('gravebreaker', false, false);
+        this.hadesSkills.callActive = false;
+        this.hadesSkills.callRemaining = 0;
+        this.emitHudSnapshot();
+      }
+    }
+
+    // 6. Void Reapers — Gun-Kata Overclock Timer
+    if (this.activeGunKataOverclock) {
+      const gk = this.activeGunKataOverclock;
+      const step = stepGunKataOverclock(gk, dt);
+      if (step.finished && this.activeGunKataOverclock === gk) {
+        this.activeGunKataOverclock = null;
+        this.hadesSkills.callActive = false;
+        this.hadesSkills.callRemaining = 0;
+        this.emitHudSnapshot();
+      }
+    }
+
+    // 7. Rift Scythe — Reaper's Mark Soul Tether Web + Life Drain
+    if (this.activeReapersMark) {
+      const rm = this.activeReapersMark;
+      // Prune dead or out-of-break-range tethered enemies
+      rm.tetheredEnemyIds = rm.tetheredEnemyIds.filter((id) => {
+        const foe = this.enemies.find((e) => e.id === id && e.aiState !== 'dead');
+        if (!foe) return false;
+        return Math.hypot(foe.x - this.px, foe.z - this.pz) <= REAPERS_MARK_CONFIG.tetherBreakRange + foe.radius;
+      });
+      const step = stepReapersMark(rm, dt);
+      if (step.shouldDrainTick && rm.tetheredEnemyIds.length > 0) {
+        let drainedCount = 0;
+        for (const id of rm.tetheredEnemyIds) {
+          const foe = this.enemies.find((e) => e.id === id && e.aiState !== 'dead');
+          if (!foe) continue;
+          drainedCount += 1;
+          this.vfx.spawnBurst(foe.x, foe.y + 1.1, foe.z, 4, 0x2dd4bf, 3.0, 0.5, 1.5);
+          this.damageEnemy(foe, step.drainDamage, 0, 0, 0, 0x2dd4bf, {
+            kind: 'entropy_dot',
+            hitKey: `reapers_drain_${rm.castSeq}_${Math.round(this.elapsed * 4)}_${foe.id}`,
+            recursionDepth: 1,
+          });
+        }
+        if (drainedCount > 0) {
+          const heal = Math.min(
+            REAPERS_MARK_CONFIG.maxHealPerTick,
+            Math.round(drainedCount * step.healPerTarget)
+          );
+          if (heal > 0) {
+            this.combat.hp = Math.min(this.combat.maxHp, this.combat.hp + heal);
+          }
+        }
+      }
+      if (step.finished && this.activeReapersMark === rm) {
+        this.activeReapersMark = null;
+        this.hadesSkills.callActive = false;
+        this.hadesSkills.callRemaining = 0;
+        this.emitHudSnapshot();
+      }
+    }
+  }
+
+  private executePhantomWaltzStrike(
+    pw: PhantomWaltzState,
+    index: number,
+    isFinal: boolean,
+    damage: number
+  ): void {
     const candidates = this.enemies
       .filter(
         (e) =>
           e.aiState !== 'dead' &&
           e.aiState !== 'dormant' &&
-          Math.hypot(e.x - this.px, e.z - this.pz) <= range + e.radius
+          Math.hypot(e.x - this.px, e.z - this.pz) <= PHANTOM_WALTZ_CONFIG.searchRange
       )
-      .sort(
-        (a, b) =>
-          Math.hypot(a.x - this.px, a.z - this.pz) - Math.hypot(b.x - this.px, b.z - this.pz)
-      );
+      .sort((a, b) => Math.hypot(a.x - this.px, a.z - this.pz) - Math.hypot(b.x - this.px, b.z - this.pz));
 
-    const struck = candidates.slice(0, maxTargets);
-    const dmg = isGreater
-      ? HADES_SKILLS_CONFIG.callBoltDamageGreater
-      : HADES_SKILLS_CONFIG.callBoltDamagePartial;
-    const boltColor = isGreater ? ult.greaterBoltColorInt : ult.boltColorInt;
+    if (candidates.length === 0) {
+      this.vfx.spawnComboSlash(this.px, this.py, this.pz, this.playerYaw + index * 0.85, isFinal ? 3 : 2, false);
+      return;
+    }
 
-    for (const enemy of struck) {
-      this.vfx.spawnCallLightningBolt(enemy.x, enemy.y, enemy.z, isGreater);
-      this.vfx.spawnGroundSigilBurst(enemy.x, enemy.y, enemy.z, isGreater ? 2.6 : 1.8, boltColor, ult.secondaryInt, 0.28);
-      this.audio.playHadesCallBolt({ x: enemy.x, y: enemy.y + 1.2, z: enemy.z }, isGreater);
-      this.damageEnemy(
-        enemy,
-        dmg,
-        isGreater ? 3.2 : 1.8,
-        0.012,
-        isGreater ? 0.11 : 0.06,
-        boltColor,
-        {
-          kind: 'hades_call',
-          hitKey: `call_bolt_${Math.round(this.elapsed * 20)}_${enemy.id}`,
-        }
-      );
+    // Prefer cycling to a different enemy when multiple foes exist for true Omnislash choreography!
+    const target =
+      candidates.find((e) => e.id !== pw.lastTargetId) ?? candidates[0];
+    pw.lastTargetId = target.id;
+
+    const fromX = this.px;
+    const fromY = this.py;
+    const fromZ = this.pz;
+
+    // Teleport cleanly behind the enemy's back!
+    const backDirX = Math.sin(target.yaw);
+    const backDirZ = Math.cos(target.yaw);
+    const desiredX = target.x + backDirX * (target.radius + 1.35);
+    const desiredZ = target.z + backDirZ * (target.radius + 1.35);
+    const safeDest = clampPointToWalkableArena(this.px, this.py, this.pz, desiredX, desiredZ);
+    const destFloor = groundHeightAt(safeDest.x, safeDest.z, target.y + 0.6) ?? target.y;
+
+    this.px = safeDest.x;
+    this.py = destFloor;
+    this.pz = safeDest.z;
+    this.playerYaw = Math.atan2(-(target.x - this.px), -(target.z - this.pz));
+
+    this.vfx.spawnBlinkTransition(fromX, fromY, fromZ, this.px, this.py, this.pz);
+    this.vfx.spawnComboSlash(this.px, this.py, this.pz, this.playerYaw, isFinal ? 3 : ((index % 2) + 1) as 1 | 2, false);
+    this.vfx.spawnBurst(target.x, target.y + 1.25, target.z, isFinal ? 20 : 12, 0x38e8f2, 6.2, 0.88, -3);
+    this.audio.playShadowBlinkArrival({ x: this.px, y: this.py + 1.0, z: this.pz });
+    this.playerRig.playClip(isFinal ? 'Attack3' : index % 2 === 0 ? 'Attack1' : 'Attack2', 0.02, 1.35, true, true);
+    this.playerRig.triggerChoreography(isFinal ? 'sd_hit3' : index % 2 === 0 ? 'sd_hit1' : 'sd_hit2', 0.16);
+
+    applySpectralMark(this.combat, target.id);
+    this.damageEnemy(target, damage, isFinal ? 5.6 : 1.8, isFinal ? 0.045 : 0.015, isFinal ? 0.24 : 0.09, 0x38e8f2, {
+      kind: 'hades_call',
+      poiseDamage: isFinal ? 48 : 20,
+      hitKey: `waltz_${pw.castSeq}_s${index}`,
+    });
+  }
+
+  private fireColossusSwingShockwave(step: 1 | 2 | 3): void {
+    const cf = this.activeColossusForm;
+    if (!cf) return;
+    const fwdX = -Math.sin(this.playerYaw);
+    const fwdZ = -Math.cos(this.playerYaw);
+    const range = COLOSSUS_FORM_CONFIG.shockwaveRange;
+    const halfW = COLOSSUS_FORM_CONFIG.shockwaveHalfWidth;
+    const dmg = cf.isGreater
+      ? COLOSSUS_FORM_CONFIG.greaterShockwaveDamage
+      : COLOSSUS_FORM_CONFIG.shockwaveDamage;
+
+    this.vfx.spawnRuptureShockwave(this.px, this.py, this.pz, this.playerYaw, 0.85, range, halfW);
+    this.audio.playRuptureRelease(0.65, { x: this.px, y: this.py + 1.0, z: this.pz });
+
+    for (const enemy of this.enemies) {
+      if (enemy.aiState === 'dead' || enemy.aiState === 'dormant') continue;
+      const relX = enemy.x - this.px;
+      const relZ = enemy.z - this.pz;
+      const along = relX * fwdX + relZ * fwdZ;
+      const perp = Math.abs(relX * -fwdZ + relZ * fwdX);
+      if (along >= 0.4 && along <= range && perp <= halfW + enemy.radius) {
+        this.damageEnemy(enemy, dmg, 6.2, 0.022, 0.18, 0xf59e0b, {
+          kind: 'rupture',
+          poiseDamage: COLOSSUS_FORM_CONFIG.shockwavePoise,
+          hitKey: `colossus_wave_${this.swingSeq}_s${step}`,
+          popupLabelOverride: 'COLOSSUS WAVE',
+        });
+      }
+    }
+  }
+
+  /** Resonance Staff (LMB): Pure Void Archmage 3-Step Spellcraft — NEVER melee swings! */
+  private fireResonanceStaffSpell(
+    cfg: NonNullable<ReturnType<typeof getWeaponDefinition>['mechanics']['ranged']>
+  ): void {
+    const aspectMods = this.getActiveAspectMods();
+    const sanctumHaste = this.activeArcaneSanctum ? ARCANE_SANCTUM_CONFIG.castSpeedMultiplier : 1.0;
+    const castStep = this.staffCastStep;
+    this.staffCastStep = castStep === 3 ? 1 : ((castStep + 1) as 1 | 2 | 3);
+    this.staffComboResetTimer = 1.25;
+
+    const baseInterval = castStep === 3 ? cfg.fireIntervalSec * 1.32 : cfg.fireIntervalSec;
+    this.combat.gunFireCooldown =
+      baseInterval / Math.max(0.5, aspectMods.attackSpeedMult * sanctumHaste);
+
+    const snappedTarget = this.cursorAim.snappedEnemyId
+      ? this.enemies.find((e) => e.id === this.cursorAim.snappedEnemyId && e.aiState !== 'dead')
+      : null;
+    if (snappedTarget) {
+      this._v1
+        .set(snappedTarget.x - this.px, snappedTarget.y + 1.2 - (this.py + 1.48), snappedTarget.z - this.pz)
+        .normalize();
+    } else {
+      this._v1.set(this.cursorAim.dirX, 0, this.cursorAim.dirZ).normalize();
+    }
+    this.playerYaw = Math.atan2(-this._v1.x, -this._v1.z);
+
+    const spawnStaffOrb = (
+      yawOffset: number,
+      kind: 'staff_bolt' | 'staff_comet',
+      damage: number,
+      speed: number,
+      radius: number,
+      meshScale: number,
+      appliesFracture: boolean,
+      consumesFracture: boolean,
+      explosionRadius = 0
+    ) => {
+      this._v2.copy(this._v1).applyAxisAngle(this._upAxis, yawOffset).normalize();
+      const startX = this.px + this._v2.x * 0.85;
+      const startY = this.py + 1.52;
+      const startZ = this.pz + this._v2.z * 0.85;
+      const mesh = new THREE.Mesh(this.mageBoltGeo, this.mageBoltMat);
+      mesh.scale.setScalar(meshScale);
+      mesh.position.set(startX, startY, startZ);
+      this.scene.add(mesh);
+      this.projectiles.push({
+        owner: 'player',
+        kind,
+        x: startX,
+        y: startY,
+        z: startZ,
+        prevX: startX,
+        prevY: startY,
+        prevZ: startZ,
+        vx: this._v2.x * speed,
+        vy: this._v2.y * speed,
+        vz: this._v2.z * speed,
+        age: 0,
+        maxAge: cfg.maxRange / speed,
+        damage,
+        radius,
+        homingTargetId: snappedTarget?.id ?? null,
+        appliesFractureMark: appliesFracture,
+        consumesFractureMarks: consumesFracture,
+        explosionRadius,
+        weaponStep: castStep,
+        castId: ++this.reaperShotSeq,
+        mesh,
+      });
+    };
+
+    if (castStep === 1) {
+      // Cast 1: Arcane Bolt (single crisp homing amethyst orb)
+      spawnStaffOrb(0, 'staff_bolt', 24, cfg.projectileSpeed, 0.44, 1.25, true, false);
+      this.audio.playMageBoltCast();
+      this.vfx.spawnBurst(this.px + this._v1.x * 0.9, this.py + 1.55, this.pz + this._v1.z * 0.9, 8, 0xc084fc, 4.2, 0.65, 0);
+      this.playerRig.playClip('MageCast', 0.04, 1.2, true, true);
+      this.playerRig.triggerChoreography('st_hit1', 0.32);
+    } else if (castStep === 2) {
+      // Cast 2: Twin Star-Shards (dual arcing homing shards)
+      spawnStaffOrb(-0.14, 'staff_bolt', 16, cfg.projectileSpeed * 1.08, 0.38, 1.05, true, false);
+      spawnStaffOrb(0.14, 'staff_bolt', 16, cfg.projectileSpeed * 1.08, 0.38, 1.05, true, false);
+      this.audio.playMageBoltCast();
+      this.vfx.spawnBurst(this.px + this._v1.x * 0.9, this.py + 1.55, this.pz + this._v1.z * 0.9, 12, 0xe879f9, 4.8, 0.72, 0);
+      this.playerRig.playClip('MageCast', 0.04, 1.25, true, true);
+      this.playerRig.triggerChoreography('st_hit2', 0.34);
+    } else {
+      // Cast 3: Void Comet (large explosive meteor orb that shatters Fracture Marks!)
+      spawnStaffOrb(0, 'staff_comet', 44, cfg.projectileSpeed * 0.86, 0.72, 2.55, false, true, 3.8);
+      this.audio.playMageNovaDetonate({ x: this.px, y: this.py + 1.4, z: this.pz });
+      this.vfx.spawnGroundSigilBurst(this.px, this.py, this.pz, 2.8, 0xd946ef, 0x38e8f2, 0.3);
+      this.vfx.spawnBurst(this.px + this._v1.x * 0.95, this.py + 1.72, this.pz + this._v1.z * 0.95, 18, 0xd946ef, 5.8, 0.92, 0);
+      this.playerRig.playClip('MageNova', 0.04, 1.2, true, true);
+      this.playerRig.triggerChoreography('st_hit3', 0.44);
+    }
+  }
+
+  /** Resonance Staff Dash-Attack: Blink Cast 3-Orb Arcane Scatter! */
+  private fireResonanceStaffDashCast(): void {
+    const weaponDef = getWeaponDefinition('resonance_staff');
+    const cfg = weaponDef.mechanics.ranged;
+    if (!cfg) return;
+    const snappedTarget = this.cursorAim.snappedEnemyId
+      ? this.enemies.find((e) => e.id === this.cursorAim.snappedEnemyId && e.aiState !== 'dead')
+      : null;
+    if (snappedTarget) {
+      this._v1
+        .set(snappedTarget.x - this.px, snappedTarget.y + 1.2 - (this.py + 1.48), snappedTarget.z - this.pz)
+        .normalize();
+    } else {
+      this._v1.set(this.cursorAim.dirX, 0, this.cursorAim.dirZ).normalize();
+    }
+    const angles = [-0.2, 0, 0.2];
+    for (const spread of angles) {
+      this._v2.copy(this._v1).applyAxisAngle(this._upAxis, spread).normalize();
+      const startX = this.px + this._v2.x * 0.75;
+      const startY = this.py + 1.48;
+      const startZ = this.pz + this._v2.z * 0.75;
+      const mesh = new THREE.Mesh(this.mageBoltGeo, this.mageBoltMat);
+      mesh.scale.setScalar(1.0);
+      mesh.position.set(startX, startY, startZ);
+      this.scene.add(mesh);
+      this.projectiles.push({
+        owner: 'player',
+        kind: 'staff_bolt',
+        x: startX,
+        y: startY,
+        z: startZ,
+        vx: this._v2.x * (cfg.projectileSpeed * 1.05),
+        vy: this._v2.y * (cfg.projectileSpeed * 1.05),
+        vz: this._v2.z * (cfg.projectileSpeed * 1.05),
+        age: 0,
+        maxAge: 0.65,
+        damage: 15,
+        radius: 0.38,
+        homingTargetId: snappedTarget?.id ?? null,
+        appliesFractureMark: true,
+        weaponStep: 1,
+        castId: ++this.reaperShotSeq,
+        mesh,
+      });
+    }
+    this.playerRig.playClip('MageCast', 0.03, 1.3, true, true);
+    this.playerRig.triggerChoreography('st_dash', 0.3);
+    this.vfx.spawnGroundSigilBurst(this.px, this.py, this.pz, 3.2, 0xc084fc, 0x38e8f2, 0.28);
+    this.audio.playMageBoltCast();
+  }
+
+  /** Explosive Void Comet Impact: 3.8m Amethyst Nova that shatters all Fracture Marks in blast radius! */
+  private detonateVoidComet(x: number, y: number, z: number, radius: number, baseDamage: number, castId: number): void {
+    this.vfx.spawnShockwaveRing(x, y, z, radius, 0xd946ef, 0.42, true);
+    this.vfx.spawnGroundSigilBurst(x, y, z, radius, 0xc084fc, 0x38e8f2, 0.38);
+    this.vfx.spawnBurst(x, y + 0.9, z, 26, 0xe879f9, 7.6, 1.05, -5);
+    this.audio.playMageNovaDetonate({ x, y: y + 0.8, z });
+    for (const enemy of this.enemies) {
+      if (enemy.aiState === 'dead' || enemy.aiState === 'dormant') continue;
+      if (Math.hypot(enemy.x - x, enemy.z - z) <= radius + enemy.radius) {
+        this.damageEnemy(enemy, baseDamage, 5.2, 0.036, 0.24, 0xd946ef, {
+          kind: 'resonance_staff',
+          step: 3,
+          poiseDamage: 46,
+          hitKey: `void_comet_${castId}`,
+        });
+      }
     }
   }
 
@@ -4197,7 +4906,7 @@ export class ShadowstepEngine {
     let triggeredOverheat = false;
     if (weaponDef.mechanics.usesAnomalyHeat) {
       const effectiveHeatMult =
-        this.zeroHeatWindowTimer > 0
+        this.zeroHeatWindowTimer > 0 || this.activeGunKataOverclock
           ? 0
           : this.boonMods.heatPerShotMult;
       const heatRes = registerVoidReaperShot(
@@ -4213,11 +4922,16 @@ export class ShadowstepEngine {
     const highHeatActive =
       weaponDef.mechanics.usesAnomalyHeat &&
       this.weaponHeat.heat / VOID_REAPERS_HEAT_CONFIG.maxHeat >= 0.5;
-    const fireRateMult =
+    let speedFactor =
       highHeatActive && aspectMods.highHeatFireRateBonus > 0
-        ? 1 / (1 + aspectMods.highHeatFireRateBonus)
-        : 1 / Math.max(0.5, aspectMods.attackSpeedMult);
-    this.combat.gunFireCooldown = cfg.fireIntervalSec * fireRateMult;
+        ? 1 + aspectMods.highHeatFireRateBonus
+        : Math.max(0.5, aspectMods.attackSpeedMult);
+    if (isVoidBow && this.activeAstralBarrage) {
+      speedFactor *= ASTRAL_BARRAGE_CONFIG.fireRateMultiplier;
+    } else if (!isVoidBow && this.activeGunKataOverclock) {
+      speedFactor *= GUNKATA_OVERCLOCK_CONFIG.fireRateMultiplier;
+    }
+    this.combat.gunFireCooldown = cfg.fireIntervalSec / speedFactor;
 
     // 3-step distinct ranged rhythm (Shot 3 = piercing Power-Shot!)
     const shotStep = this.vrShotStep;
@@ -4245,32 +4959,49 @@ export class ShadowstepEngine {
     const startZ = this.pz + this._v1.z * 0.68 + rightZ * 0.28;
 
     const isPowerShot = shotStep === 3;
-    const mesh = this.acquireReaperBoltMesh(isPowerShot || isVoidBow);
-    mesh.position.set(startX, startY, startZ);
+    const baseDamage = isPowerShot
+      ? Math.round(cfg.damagePerShot * (isVoidBow ? 1.55 : 1.3))
+      : cfg.damagePerShot;
 
-    const shotSeq = ++this.reaperShotSeq;
-    this.projectiles.push({
-      owner: 'player',
-      kind: 'void_reaper_bolt',
-      x: startX,
-      y: startY,
-      z: startZ,
-      prevX: startX,
-      prevY: startY,
-      prevZ: startZ,
-      vx: this._v1.x * (isPowerShot ? cfg.projectileSpeed * 1.15 : cfg.projectileSpeed),
-      vy: this._v1.y * (isPowerShot ? cfg.projectileSpeed * 1.15 : cfg.projectileSpeed),
-      vz: this._v1.z * (isPowerShot ? cfg.projectileSpeed * 1.15 : cfg.projectileSpeed),
-      age: 0,
-      maxAge: cfg.maxRange / cfg.projectileSpeed,
-      damage: isPowerShot ? Math.round(cfg.damagePerShot * (isVoidBow ? 1.55 : 1.3)) : cfg.damagePerShot,
-      radius: isPowerShot ? cfg.projectileRadius * 1.35 : cfg.projectileRadius,
-      homingTargetId: null,
-      alreadyHitIds: new Set<string>(),
-      piercing: isPowerShot,
-      castId: shotSeq,
-      mesh,
-    });
+    // Astral Barrage Overdraw: Void Bow splits every shot into 3 homing Astral Arrows!
+    const spreadAngles: readonly number[] =
+      isVoidBow && this.activeAstralBarrage
+        ? ASTRAL_BARRAGE_CONFIG.splitSpreadAnglesRad
+        : [0];
+    const perArrowDamage =
+      spreadAngles.length > 1
+        ? Math.max(10, Math.round(baseDamage * ASTRAL_BARRAGE_CONFIG.splitArrowDamageMult))
+        : baseDamage;
+
+    for (const spread of spreadAngles) {
+      this._v2.copy(this._v1).applyAxisAngle(this._upAxis, spread).normalize();
+      const mesh = this.acquireReaperBoltMesh(isPowerShot || isVoidBow || !!this.activeGunKataOverclock);
+      mesh.position.set(startX, startY, startZ);
+      const shotSeq = ++this.reaperShotSeq;
+      this.projectiles.push({
+        owner: 'player',
+        kind: 'void_reaper_bolt',
+        x: startX,
+        y: startY,
+        z: startZ,
+        prevX: startX,
+        prevY: startY,
+        prevZ: startZ,
+        vx: this._v2.x * (isPowerShot ? cfg.projectileSpeed * 1.15 : cfg.projectileSpeed),
+        vy: this._v2.y * (isPowerShot ? cfg.projectileSpeed * 1.15 : cfg.projectileSpeed),
+        vz: this._v2.z * (isPowerShot ? cfg.projectileSpeed * 1.15 : cfg.projectileSpeed),
+        age: 0,
+        maxAge: cfg.maxRange / cfg.projectileSpeed,
+        damage: perArrowDamage,
+        radius: isPowerShot ? cfg.projectileRadius * 1.35 : cfg.projectileRadius,
+        homingTargetId: isVoidBow && this.activeAstralBarrage ? (snappedTarget?.id ?? null) : null,
+        alreadyHitIds: new Set<string>(),
+        piercing: isPowerShot,
+        ricochetRemaining: !isVoidBow && this.activeGunKataOverclock ? 1 : 0,
+        castId: shotSeq,
+        mesh,
+      });
+    }
 
     if (!isVoidBow) {
       if (isPowerShot) {
@@ -4855,106 +5586,132 @@ export class ShadowstepEngine {
         this.executeRiftScytheSoulReap();
         break;
     }
+    if (this.tutorialState) {
+      recordTutorialEvent(this.tutorialState, { type: 'signature_e' });
+    }
     this.emitHudSnapshot();
   }
 
-  /** Phase Blade (E): Judgement Flash — Dash-Through Iaido Cut + 3 Delayed Anime Judgement Cuts! */
+  /**
+   * Phase Blade (E): Dimensional Cleave — Grounded Samurai Iaido Counter-Guard +
+   * 3 Sweeping 15m Piercing Violet Crescent Sword-Waves! (Zero teleport/blink!)
+   */
   private executePhaseBladeJudgementFlash(): void {
-    const startX = this.px;
-    const startY = this.py;
-    const startZ = this.pz;
-
     const snapped = this.cursorAim.snappedEnemyId
       ? this.enemies.find((e) => e.id === this.cursorAim.snappedEnemyId && e.aiState !== 'dead')
-      : this.findNearestEnemyInFront(12.0, 0.25);
+      : this.findNearestEnemyInFront(JUDGEMENT_FLASH_CONFIG.waveRange, 0.25);
 
     let dirX = this.cursorAim.dirX;
     let dirZ = this.cursorAim.dirZ;
     if (snapped) {
-      const dx = snapped.x - startX;
-      const dz = snapped.z - startZ;
+      const dx = snapped.x - this.px;
+      const dz = snapped.z - this.pz;
       const len = Math.hypot(dx, dz);
       if (len > 0.1) {
         dirX = dx / len;
         dirZ = dz / len;
       }
     }
-    const dashLen = JUDGEMENT_FLASH_CONFIG.dashDistance;
     this.playerYaw = Math.atan2(-dirX, -dirZ);
-    this.combat.invulnTimer = Math.max(this.combat.invulnTimer, 0.36);
+    // Grounded parry-deflect guard window (zero teleport!)
+    this.vx *= 0.2;
+    this.vz *= 0.2;
+    this.combat.invulnTimer = Math.max(this.combat.invulnTimer, 0.44);
 
-    // Step through collision safely to the far side of enemies
-    let curX = startX;
-    let curY = startY;
-    let curZ = startZ;
-    const steps = 8;
-    for (let s = 0; s < steps; s++) {
-      const moved = resolveHorizontalMovement(
-        curX,
-        curY,
-        curZ,
-        (dirX * dashLen) / steps,
-        (dirZ * dashLen) / steps,
-        PLAYER_RADIUS
-      );
-      curX = moved.x;
-      curZ = moved.z;
-    }
-    this.px = curX;
-    this.pz = curZ;
-    this.vx = 0;
-    this.vz = 0;
-
-    // Collect every enemy along the dash corridor
-    const castSeq = ++this.weaponSkillSeq;
-    const segDX = this.px - startX;
-    const segDZ = this.pz - startZ;
-    const segLenSq = Math.max(0.01, segDX * segDX + segDZ * segDZ);
-    const slicedIds: string[] = [];
-
-    for (const enemy of this.enemies) {
-      if (enemy.aiState === 'dead' || enemy.aiState === 'dormant') continue;
-      const t = Math.max(0, Math.min(1, ((enemy.x - startX) * segDX + (enemy.z - startZ) * segDZ) / segLenSq));
-      const closestX = startX + segDX * t;
-      const closestZ = startZ + segDZ * t;
-      const dist = Math.hypot(enemy.x - closestX, enemy.z - closestZ);
-      if (dist <= JUDGEMENT_FLASH_CONFIG.corridorHalfWidth + enemy.radius) {
-        slicedIds.push(enemy.id);
-        this.damageEnemy(
-          enemy,
-          JUDGEMENT_FLASH_CONFIG.initialSlashDamage,
-          2.2,
-          0.025,
-          0.14,
-          0xa855f7,
-          {
-            kind: 'blink',
-            poiseDamage: JUDGEMENT_FLASH_CONFIG.initialPoise,
-            hitKey: `jflash_dash_${castSeq}`,
-            popupLabelOverride: 'JUDGEMENT',
-          }
-        );
-      }
-    }
-
-    this.specialAnimClip = 'BlinkArrive';
-    this.specialAnimTimer = 0.34;
-    this.playerRig.playClip('Attack3', 0.02, 1.2, true, true);
-    this.playerRig.triggerChoreography('pb_judgement_flash', 0.42);
-    this.audio.playShadowBlinkDeparture({ x: startX, y: startY + 1.1, z: startZ });
+    this.specialAnimClip = 'Attack3';
+    this.specialAnimTimer = 0.42;
+    this.playerRig.playClip('Attack3', 0.02, 1.15, true, true);
+    this.playerRig.triggerChoreography('pb_judgement_flash', 0.46);
     this.audio.playDaggerSwing(3, true);
-    this.vfx.spawnBlinkDeparture(startX, startY, startZ, this.playerYaw);
-    this.vfx.spawnBlinkTransition(startX, startY, startZ, this.px, this.py, this.pz);
-    this.vfx.spawnNullshotBeam(startX, startY + 1.15, startZ, this.px, this.py + 1.15, this.pz, 0xa855f7);
-    this.vfx.spawnPhaseBladeSlash(this.px, this.py, this.pz, this.playerYaw, 3, true);
-    this.vfx.spawnBurst(this.px, this.py + 1.1, this.pz, 18, 0xe879f9, 7.2, 0.9, -4);
+    this.vfx.spawnGroundSigilBurst(this.px, this.py, this.pz, 3.6, 0xa855f7, 0xf0abfc, 0.45);
+    this.vfx.spawnShockwaveRing(this.px, this.py, this.pz, 3.8, 0xa855f7, 0.34, true);
 
-    const anchorX = (startX + this.px) * 0.5;
-    const anchorZ = (startZ + this.pz) * 0.5;
-    this.activeJudgementFlash = createJudgementFlashState(castSeq, slicedIds, anchorX, anchorZ);
+    const castSeq = ++this.weaponSkillSeq;
+    const state = createJudgementFlashState(castSeq, [], this.px, this.pz);
+    this.activeJudgementFlash = state;
+    const initial = stepJudgementFlash(state, 0);
+    for (const waveIdx of initial.triggeredWaves) {
+      this.firePhaseBladeDimensionalWave(state, waveIdx);
+    }
   }
 
-  /** Void Bow (E): Starfall Rain — Calls down 4 Orbital Void Arrow Barrages on target zone! */
+  private firePhaseBladeDimensionalWave(state: JudgementFlashState, waveIdx: number): void {
+    const spread = JUDGEMENT_FLASH_CONFIG.waveSpreadRad[waveIdx] ?? 0;
+    const waveYaw = this.playerYaw + spread;
+    const dirX = -Math.sin(waveYaw);
+    const dirZ = -Math.cos(waveYaw);
+    const dmg = JUDGEMENT_FLASH_CONFIG.waveDamages[waveIdx] ?? 26;
+    const poise = JUDGEMENT_FLASH_CONFIG.wavePoise[waveIdx] ?? 22;
+    const isFinal = waveIdx === JUDGEMENT_FLASH_CONFIG.waveTimesSec.length - 1;
+    const range = JUDGEMENT_FLASH_CONFIG.waveRange;
+
+    const endX = this.px + dirX * range;
+    const endZ = this.pz + dirZ * range;
+    // Dramatic wide violet crescent slash wave + piercing dimensional beam!
+    this.vfx.spawnPhaseBladeSlash(this.px, this.py, this.pz, waveYaw, isFinal ? 3 : 2, isFinal);
+    this.vfx.spawnNullshotBeam(
+      this.px + dirX * 0.8,
+      this.py + 1.15,
+      this.pz + dirZ * 0.8,
+      endX,
+      this.py + 1.15,
+      endZ,
+      isFinal ? 0xf0abfc : 0xa855f7
+    );
+    this.vfx.spawnPiercingLance(this.px, this.py, this.pz, waveYaw, isFinal ? 0xf0abfc : 0xa855f7, isFinal ? 2.4 : 1.75);
+    this.audio.playDaggerSwing(isFinal ? 3 : 2, isFinal);
+
+    // Also launch a visible high-speed piercing crescent projectile along the lane!
+    const mesh = this.acquireReaperBoltMesh(true);
+    mesh.position.set(this.px + dirX * 0.9, this.py + 1.18, this.pz + dirZ * 0.9);
+    this.projectiles.push({
+      owner: 'player',
+      kind: 'spectral_dagger',
+      x: this.px + dirX * 0.9,
+      y: this.py + 1.18,
+      z: this.pz + dirZ * 0.9,
+      prevX: this.px,
+      prevY: this.py + 1.18,
+      prevZ: this.pz,
+      vx: dirX * JUDGEMENT_FLASH_CONFIG.waveSpeed,
+      vy: 0,
+      vz: dirZ * JUDGEMENT_FLASH_CONFIG.waveSpeed,
+      age: 0,
+      maxAge: range / JUDGEMENT_FLASH_CONFIG.waveSpeed,
+      damage: Math.round(dmg * 0.45),
+      radius: 0.72,
+      homingTargetId: null,
+      castId: state.castSeq * 10 + waveIdx,
+      piercing: true,
+      castHitIds: new Set<string>(),
+      mesh,
+    });
+
+    // Immediate corridor cleave along the wave lane so hits feel razor-sharp
+    for (const enemy of this.enemies) {
+      if (enemy.aiState === 'dead' || enemy.aiState === 'dormant') continue;
+      const relX = enemy.x - this.px;
+      const relZ = enemy.z - this.pz;
+      const along = relX * dirX + relZ * dirZ;
+      const perp = Math.abs(relX * -dirZ + relZ * dirX);
+      if (along >= 0.3 && along <= range && perp <= JUDGEMENT_FLASH_CONFIG.corridorHalfWidth + enemy.radius) {
+        this.vfx.spawnSlashArc(enemy.x, enemy.y, enemy.z, waveYaw, isFinal ? 3 : 2, isFinal ? 0xf0abfc : 0xa855f7);
+        this.vfx.spawnBurst(enemy.x, enemy.y + 1.2, enemy.z, isFinal ? 18 : 10, 0xe879f9, 6.2, 0.85, -4);
+        if (isFinal) {
+          this.vfx.spawnShockwaveRing(enemy.x, enemy.y, enemy.z, 3.4, 0xa855f7, 0.32, true);
+        }
+        this.damageEnemy(enemy, dmg, isFinal ? 5.0 : 2.0, isFinal ? 0.036 : 0.016, isFinal ? 0.22 : 0.1, 0xe879f9, {
+          kind: 'phase_blade',
+          step: isFinal ? 3 : 2,
+          poiseDamage: poise,
+          hitKey: `dim_cleave_${state.castSeq}_w${waveIdx}`,
+          popupLabelOverride: isFinal ? 'DIMENSIONAL CLEAVE' : 'PHASE WAVE',
+        });
+      }
+    }
+  }
+
+  /** Void Bow (E): Vault & Starfall — Backflip 4.5m Away + 4 Waves of Orbital Astral Arrows! */
   private executeVoidBowStarfallRain(): void {
     const snapped = this.cursorAim.snappedEnemyId
       ? this.enemies.find((e) => e.id === this.cursorAim.snappedEnemyId && e.aiState !== 'dead')
@@ -4974,14 +5731,45 @@ export class ShadowstepEngine {
     const clamped = clampPointToWalkableArena(this.px, this.py, this.pz, targetX, targetZ);
     const targetY = groundHeightAt(clamped.x, clamped.z, this.py + 1.2) ?? this.py;
 
-    this.playerYaw = Math.atan2(-(clamped.x - this.px), -(clamped.z - this.pz));
+    const toTargetX = clamped.x - this.px;
+    const toTargetZ = clamped.z - this.pz;
+    const toTargetLen = Math.hypot(toTargetX, toTargetZ) || 1;
+    const fwdX = toTargetX / toTargetLen;
+    const fwdZ = toTargetZ / toTargetLen;
+    this.playerYaw = Math.atan2(-fwdX, -fwdZ);
+
+    // Archer tactical BACKFLIP vault away from danger!
+    const vaultStartX = this.px;
+    const vaultStartZ = this.pz;
+    const vaultDist = STARFALL_RAIN_CONFIG.backflipDistance;
+    let vxCur = this.px;
+    let vzCur = this.pz;
+    for (let s = 0; s < 6; s++) {
+      const moved = resolveHorizontalMovement(
+        vxCur,
+        this.py,
+        vzCur,
+        (-fwdX * vaultDist) / 6,
+        (-fwdZ * vaultDist) / 6,
+        PLAYER_RADIUS
+      );
+      vxCur = moved.x;
+      vzCur = moved.z;
+    }
+    this.px = vxCur;
+    this.pz = vzCur;
+    this.combat.invulnTimer = Math.max(this.combat.invulnTimer, 0.34);
+    this.vfx.spawnDashBurst(vaultStartX, this.py, vaultStartZ, -fwdX, -fwdZ);
+    // Visible sky-ward signal arrow shooting up into the heavens!
+    this.vfx.spawnNullshotBeam(this.px, this.py + 1.4, this.pz, this.px, this.py + 11.5, this.pz, 0x38bdf8);
+
     this.specialAnimClip = 'ThrowDagger';
-    this.specialAnimTimer = 0.34;
+    this.specialAnimTimer = 0.38;
     this.playerRig.playClip('ThrowDagger', 0.03, 1.0, true, true);
-    this.playerRig.triggerChoreography('vb_starfall', 0.44);
+    this.playerRig.triggerChoreography('vb_starfall', 0.48);
     this.audio.playSpectralThrow();
-    this.vfx.spawnGroundSigilBurst(clamped.x, targetY, clamped.z, STARFALL_RAIN_CONFIG.radius, 0x818cf8, 0x38bdf8, 0.95);
-    this.vfx.spawnShockwaveRing(clamped.x, targetY, clamped.z, STARFALL_RAIN_CONFIG.radius, 0x818cf8, 0.42, true);
+    this.vfx.spawnGroundSigilBurst(clamped.x, targetY, clamped.z, STARFALL_RAIN_CONFIG.radius, 0x818cf8, 0x38bdf8, 1.05);
+    this.vfx.spawnShockwaveRing(clamped.x, targetY, clamped.z, STARFALL_RAIN_CONFIG.radius, 0x818cf8, 0.44, true);
 
     const castSeq = ++this.weaponSkillSeq;
     const state = createStarfallRainState(castSeq, clamped.x, targetY, clamped.z);
@@ -4997,22 +5785,22 @@ export class ShadowstepEngine {
     const poise = STARFALL_RAIN_CONFIG.wavePoise[waveIdx] ?? 16;
     const isFinal = waveIdx === STARFALL_RAIN_CONFIG.waveTimesSec.length - 1;
 
-    // Rain 4 orbital star-arrow shafts from above into the reticle zone
-    for (let s = 0; s < (isFinal ? 5 : 3); s++) {
-      const a = (s / (isFinal ? 5 : 3)) * Math.PI * 2 + waveIdx * 0.7;
-      const r = s === 0 ? 0 : state.radius * 0.52;
+    // Rain orbital star-arrow shafts from above into the reticle zone
+    for (let s = 0; s < (isFinal ? 6 : 4); s++) {
+      const a = (s / (isFinal ? 6 : 4)) * Math.PI * 2 + waveIdx * 0.7;
+      const r = s === 0 ? 0 : state.radius * 0.56;
       const sx = state.centerX + Math.cos(a) * r;
       const sz = state.centerZ + Math.sin(a) * r;
-      this.vfx.spawnNullshotBeam(sx, state.centerY + 9.5, sz, sx, state.centerY + 0.2, sz, isFinal ? 0x38bdf8 : 0x818cf8);
+      this.vfx.spawnNullshotBeam(sx, state.centerY + 10.5, sz, sx, state.centerY + 0.15, sz, isFinal ? 0x38bdf8 : 0x818cf8);
     }
-    this.vfx.spawnShockwaveRing(state.centerX, state.centerY, state.centerZ, state.radius * (isFinal ? 1.12 : 0.86), isFinal ? 0x38bdf8 : 0x818cf8, 0.3, true);
-    this.vfx.spawnBurst(state.centerX, state.centerY + 1.0, state.centerZ, isFinal ? 22 : 12, 0x818cf8, 6.8, 0.85, -5);
+    this.vfx.spawnShockwaveRing(state.centerX, state.centerY, state.centerZ, state.radius * (isFinal ? 1.15 : 0.88), isFinal ? 0x38bdf8 : 0x818cf8, 0.32, true);
+    this.vfx.spawnBurst(state.centerX, state.centerY + 1.0, state.centerZ, isFinal ? 24 : 14, 0x818cf8, 7.0, 0.9, -5);
     this.audio.playHadesCallBolt({ x: state.centerX, y: state.centerY + 1.2, z: state.centerZ }, isFinal);
 
     for (const enemy of this.enemies) {
       if (enemy.aiState === 'dead' || enemy.aiState === 'dormant') continue;
       if (Math.hypot(enemy.x - state.centerX, enemy.z - state.centerZ) <= state.radius + enemy.radius) {
-        this.damageEnemy(enemy, dmg, isFinal ? 5.2 : 1.6, isFinal ? 0.03 : 0.012, isFinal ? 0.2 : 0.08, 0x818cf8, {
+        this.damageEnemy(enemy, dmg, isFinal ? 5.4 : 1.8, isFinal ? 0.03 : 0.012, isFinal ? 0.2 : 0.08, 0x818cf8, {
           kind: 'special_fan',
           poiseDamage: poise,
           hitKey: `starfall_${state.castSeq}_w${waveIdx}`,
@@ -5022,27 +5810,38 @@ export class ShadowstepEngine {
     }
   }
 
-  /** Resonance Staff (E): Aegis Nova — Protective Phase Barrier + Repulsion Shockwave + 6 Harmonic Orbs! */
+  /** Resonance Staff (E): Aegis Nova — Pure Magic 5s Arcane Barrier + +12 HP Heal + Repulsion + 8 Homing Arcane Missiles! */
   private executeResonanceStaffAegisNova(): void {
     const castSeq = ++this.weaponSkillSeq;
     this.combat.veilActiveTimer = Math.max(this.combat.veilActiveTimer, AEGIS_NOVA_CONFIG.shieldDurationSec);
-    this.combat.invulnTimer = Math.max(this.combat.invulnTimer, 0.3);
+    this.combat.invulnTimer = Math.max(this.combat.invulnTimer, 0.36);
+
+    // Pure Archmage Arcane Mend heal
+    const heal = AEGIS_NOVA_CONFIG.healAmount;
+    const prevHp = this.combat.hp;
+    this.combat.hp = Math.min(this.combat.maxHp, this.combat.hp + heal);
+    if (this.combat.hp > prevHp) {
+      this.spawnDamagePopup(this.px, this.py + 2.4, this.pz, Math.round(this.combat.hp - prevHp), 'stagger', `+${Math.round(this.combat.hp - prevHp)} HP`, false, 0, 0);
+    }
 
     this.specialAnimClip = 'MageNova';
-    this.specialAnimTimer = 0.36;
+    this.specialAnimTimer = 0.42;
     this.playerRig.playClip('MageNova', 0.03, 1.05, true, true);
-    this.playerRig.triggerChoreography('st_aegis_nova', 0.48);
+    this.playerRig.triggerChoreography('st_aegis_nova', 0.52);
     this.audio.playMageVeilCast();
     this.audio.playMageNovaDetonate({ x: this.px, y: this.py + 1.1, z: this.pz });
 
-    this.vfx.spawnGroundSigilBurst(this.px, this.py, this.pz, AEGIS_NOVA_CONFIG.repulseRadius, 0xc084fc, 0x38e8f2, 0.45);
-    this.vfx.spawnShockwaveRing(this.px, this.py, this.pz, AEGIS_NOVA_CONFIG.repulseRadius, 0xc084fc, 0.38, true);
-    this.vfx.spawnResonanceStaffSlash(this.px, this.py, this.pz, this.playerYaw, 3, false);
-    this.vfx.spawnBurst(this.px, this.py + 1.2, this.pz, 24, 0xc084fc, 7.6, 0.95, -4);
+    // Pure magic amethyst dome & rune wave (ZERO melee slash arc!)
+    this.vfx.spawnGroundSigilBurst(this.px, this.py, this.pz, AEGIS_NOVA_CONFIG.repulseRadius, 0xc084fc, 0x38e8f2, 0.55);
+    this.vfx.spawnShockwaveRing(this.px, this.py, this.pz, AEGIS_NOVA_CONFIG.repulseRadius, 0xc084fc, 0.42, true);
+    this.vfx.spawnShockwaveRing(this.px, this.py + 0.9, this.pz, 2.8, 0x38e8f2, 0.48, false);
+    this.vfx.spawnBurst(this.px, this.py + 1.25, this.pz, 28, 0xc084fc, 8.0, 1.0, -3);
 
     // Repulse and stagger all nearby enemies + apply Fracture Mark
+    const liveEnemies: EnemyEntity[] = [];
     for (const enemy of this.enemies) {
       if (enemy.aiState === 'dead' || enemy.aiState === 'dormant') continue;
+      liveEnemies.push(enemy);
       if (Math.hypot(enemy.x - this.px, enemy.z - this.pz) <= AEGIS_NOVA_CONFIG.repulseRadius + enemy.radius) {
         applyFractureMark(this.fractureMarks, enemy.id, 1, RIFT_SCYTHE_FRACTURE_CONFIG, 0, 0);
         this.damageEnemy(
@@ -5062,19 +5861,22 @@ export class ShadowstepEngine {
       }
     }
 
-    // Launch 6 radial harmonic arcane orbs outward!
+    // Launch 8 HOMING amethyst Arcane Missiles that curve into live enemies!
     for (let o = 0; o < AEGIS_NOVA_CONFIG.orbCount; o++) {
       const angle = this.playerYaw + (o / AEGIS_NOVA_CONFIG.orbCount) * Math.PI * 2;
       const dirX = -Math.sin(angle);
       const dirZ = -Math.cos(angle);
-      const startX = this.px + dirX * 0.75;
-      const startY = this.py + 1.28;
-      const startZ = this.pz + dirZ * 0.75;
-      const mesh = this.acquireReaperBoltMesh(true);
+      const startX = this.px + dirX * 0.85;
+      const startY = this.py + 1.4;
+      const startZ = this.pz + dirZ * 0.85;
+      const homingTarget = liveEnemies.length > 0 ? liveEnemies[o % liveEnemies.length] : null;
+      const mesh = new THREE.Mesh(this.mageBoltGeo, this.mageBoltMat);
+      mesh.scale.setScalar(1.05);
       mesh.position.set(startX, startY, startZ);
+      this.scene.add(mesh);
       this.projectiles.push({
         owner: 'player',
-        kind: 'mage_bolt',
+        kind: 'staff_bolt',
         x: startX,
         y: startY,
         z: startZ,
@@ -5085,13 +5887,13 @@ export class ShadowstepEngine {
         maxAge: AEGIS_NOVA_CONFIG.orbRange / AEGIS_NOVA_CONFIG.orbSpeed,
         damage: AEGIS_NOVA_CONFIG.orbDamage,
         radius: 0.44,
-        homingTargetId: null,
+        homingTargetId: homingTarget ? homingTarget.id : null,
         mesh,
       });
     }
   }
 
-  /** Gravebreaker (E): Titan Leap — Armored Parabolic Meteor Vault & Seismic Crater Slam! */
+  /** Gravebreaker (E): Titan Leap — Armored High-Arc Parabolic Meteor Vault & Seismic Crater Slam! */
   private executeGravebreakerTitanLeap(): void {
     const snapped = this.cursorAim.snappedEnemyId
       ? this.enemies.find((e) => e.id === this.cursorAim.snappedEnemyId && e.aiState !== 'dead')
@@ -5113,14 +5915,16 @@ export class ShadowstepEngine {
     const destY = groundHeightAt(clamped.x, clamped.z, this.py + 1.5) ?? this.py;
 
     this.playerYaw = Math.atan2(-(clamped.x - this.px), -(clamped.z - this.pz));
-    this.combat.invulnTimer = Math.max(this.combat.invulnTimer, TITAN_LEAP_CONFIG.durationSec + 0.15);
+    this.combat.invulnTimer = Math.max(this.combat.invulnTimer, TITAN_LEAP_CONFIG.durationSec + 0.18);
     this.specialAnimClip = 'GbRuptureRelease';
-    this.specialAnimTimer = TITAN_LEAP_CONFIG.durationSec + 0.28;
+    this.specialAnimTimer = TITAN_LEAP_CONFIG.durationSec + 0.3;
     this.playerRig.playClip('GbAttack3', 0.03, 0.9, true, true);
-    this.playerRig.triggerChoreography('gb_titan_leap', TITAN_LEAP_CONFIG.durationSec + 0.22);
+    this.playerRig.triggerChoreography('gb_titan_leap', TITAN_LEAP_CONFIG.durationSec + 0.24);
     this.audio.playJump();
     this.audio.playGreatswordSwing(3, true);
-    this.vfx.spawnBurst(this.px, this.py + 0.3, this.pz, 14, 0xf59e0b, 5.5, 0.75, -5);
+    this.vfx.spawnShockwaveRing(this.px, this.py, this.pz, 3.0, 0xf59e0b, 0.3, true);
+    this.vfx.spawnGroundSigilBurst(clamped.x, destY, clamped.z, TITAN_LEAP_CONFIG.impactRadius * 0.85, 0xf59e0b, 0x38e8f2, TITAN_LEAP_CONFIG.durationSec);
+    this.vfx.spawnBurst(this.px, this.py + 0.3, this.pz, 18, 0xf59e0b, 6.2, 0.85, -5);
 
     this.activeTitanLeap = createTitanLeapState(
       ++this.weaponSkillSeq,
@@ -5142,14 +5946,14 @@ export class ShadowstepEngine {
     this.vz = 0;
     this.grounded = true;
 
-    this.hitstopTimer = Math.max(this.hitstopTimer, 0.075);
-    this.camShakeTrauma = Math.min(1, this.camShakeTrauma + 0.72);
-    this.applyDirectionalCameraImpulse(0, 0, 0, 0.18);
+    this.hitstopTimer = Math.max(this.hitstopTimer, 0.08);
+    this.camShakeTrauma = Math.min(1, this.camShakeTrauma + 0.78);
+    this.applyDirectionalCameraImpulse(0, 0, 0, 0.22);
     this.audio.playRuptureRelease(1.0, { x: this.px, y: this.py + 0.8, z: this.pz });
-    this.vfx.spawnShockwaveRing(this.px, this.py, this.pz, TITAN_LEAP_CONFIG.impactRadius, 0xf59e0b, 0.44, true);
-    this.vfx.spawnGroundSigilBurst(this.px, this.py, this.pz, TITAN_LEAP_CONFIG.impactRadius, 0xf59e0b, 0x38e8f2, 0.5);
+    this.vfx.spawnShockwaveRing(this.px, this.py, this.pz, TITAN_LEAP_CONFIG.impactRadius, 0xf59e0b, 0.48, true);
+    this.vfx.spawnGroundSigilBurst(this.px, this.py, this.pz, TITAN_LEAP_CONFIG.impactRadius, 0xf59e0b, 0x38e8f2, 0.55);
     this.vfx.spawnGravebreakerSlash(this.px, this.py, this.pz, this.playerYaw, 3, false);
-    this.vfx.spawnBurst(this.px, this.py + 0.9, this.pz, 30, 0xf59e0b, 8.6, 1.05, -7);
+    this.vfx.spawnBurst(this.px, this.py + 0.9, this.pz, 36, 0xf59e0b, 9.2, 1.1, -7);
 
     for (const enemy of this.enemies) {
       if (enemy.aiState === 'dead' || enemy.aiState === 'dormant') continue;
@@ -5172,23 +5976,23 @@ export class ShadowstepEngine {
     }
   }
 
-  /** Void Reapers (E): Bullet Storm — Instant 100% Heat Vent + 2.6s Zero-Heat + 720° 12-Shot Cyclone! */
+  /** Void Reapers (E): Bullet Storm — Instant 100% Heat Vent + 2.6s Zero-Heat + Visible 720° 12-Shot Cyclone! */
   private executeVoidReapersBulletStorm(): void {
     // Instantly clear Heat & Overheat lockout and grant Zero-Heat Overclock window!
     this.weaponHeat.heat = 0;
     this.weaponHeat.overheated = false;
     this.weaponHeat.overheatTimer = 0;
     this.zeroHeatWindowTimer = Math.max(this.zeroHeatWindowTimer, BULLET_STORM_CONFIG.zeroHeatDurationSec);
-    this.combat.invulnTimer = Math.max(this.combat.invulnTimer, 0.42);
+    this.combat.invulnTimer = Math.max(this.combat.invulnTimer, 0.48);
 
     this.specialAnimClip = 'VrCrossfire';
-    this.specialAnimTimer = 0.5;
+    this.specialAnimTimer = 0.52;
     this.playerRig.playClip('VrCrossfire', 0.03, 1.25, true, true);
-    this.playerRig.triggerChoreography('vr_bullet_storm', 0.52);
+    this.playerRig.triggerChoreography('vr_bullet_storm', 0.56);
     this.audio.playOverheatVent();
-    this.vfx.spawnShockwaveRing(this.px, this.py, this.pz, 4.2, 0xfb923c, 0.34, true);
-    this.vfx.spawnGroundSigilBurst(this.px, this.py, this.pz, 3.8, 0xfb923c, 0xb784f7, 0.4);
-    this.vfx.spawnBurst(this.px, this.py + 1.2, this.pz, 20, 0xfb923c, 7.2, 0.85, -3);
+    this.vfx.spawnShockwaveRing(this.px, this.py, this.pz, 4.4, 0xfb923c, 0.36, true);
+    this.vfx.spawnGroundSigilBurst(this.px, this.py, this.pz, 4.0, 0xfb923c, 0xb784f7, 0.44);
+    this.vfx.spawnBurst(this.px, this.py + 1.2, this.pz, 22, 0xfb923c, 7.6, 0.9, -3);
 
     const state = createBulletStormState(++this.weaponSkillSeq, this.playerYaw);
     this.activeBulletStorm = state;
@@ -5199,6 +6003,8 @@ export class ShadowstepEngine {
   }
 
   private fireBulletStormShot(state: BulletStormState, yaw: number): void {
+    // Visibly spin the gunslinger through the full 720° gun-kata cyclone!
+    this.playerYaw = yaw;
     const dirX = -Math.sin(yaw);
     const dirZ = -Math.cos(yaw);
     const startX = this.px + dirX * 0.72;
@@ -5222,34 +6028,36 @@ export class ShadowstepEngine {
       age: 0,
       maxAge: BULLET_STORM_CONFIG.maxRange / BULLET_STORM_CONFIG.projectileSpeed,
       damage: BULLET_STORM_CONFIG.damagePerShot,
-      radius: 0.34,
+      radius: 0.36,
       homingTargetId: null,
       castId: state.castSeq * 100 + shotSeq,
       piercing: true,
       castHitIds: new Set<string>(),
       mesh,
     });
+    this.vfx.spawnNullshotBeam(startX, startY, startZ, startX + dirX * 7.5, startY, startZ + dirZ * 7.5, 0xfb923c);
     this.audio.playVoidReaperShot(0.8);
-    this.vfx.spawnBurst(startX, startY, startZ, 4, 0xfb923c, 4.2, 0.45, 0);
+    this.vfx.spawnBurst(startX, startY, startZ, 5, 0xfb923c, 4.8, 0.5, 0);
   }
 
-  /** Rift Scythe (E): Soul Tether & Reap — Chain-Yank Cone + Fracture Marks + Sweeping Harvest Heal! */
+  /** Rift Scythe (E): Soul Tether & Reap — Live 3D Chain-Yank Cone + Fracture Marks + Sweeping Harvest Heal! */
   private executeRiftScytheSoulReap(): void {
     const castSeq = ++this.weaponSkillSeq;
     const fwdX = this.cursorAim.dirX;
     const fwdZ = this.cursorAim.dirZ;
     this.playerYaw = Math.atan2(-fwdX, -fwdZ);
-    this.combat.invulnTimer = Math.max(this.combat.invulnTimer, 0.32);
+    this.combat.invulnTimer = Math.max(this.combat.invulnTimer, 0.34);
 
     this.specialAnimClip = 'RsEventHorizon';
-    this.specialAnimTimer = 0.46;
+    this.specialAnimTimer = 0.48;
     this.playerRig.playClip('RsCrescentSweep', 0.03, 1.1, true, true);
-    this.playerRig.triggerChoreography('rs_soul_reap', 0.5);
+    this.playerRig.triggerChoreography('rs_soul_reap', 0.52);
     this.audio.playEventHorizonCast({ x: this.px, y: this.py + 1.1, z: this.pz });
-    this.vfx.spawnPiercingLance(this.px, this.py, this.pz, this.playerYaw, 0x2dd4bf, 1.85);
-    this.vfx.spawnGroundSigilBurst(this.px + fwdX * 3.0, this.py, this.pz + fwdZ * 3.0, 4.5, 0x2dd4bf, 0xa855f7, 0.42);
+    this.vfx.spawnPiercingLance(this.px, this.py, this.pz, this.playerYaw, 0x2dd4bf, 2.0);
+    this.vfx.spawnGroundSigilBurst(this.px + fwdX * 3.0, this.py, this.pz + fwdZ * 3.0, 4.8, 0x2dd4bf, 0xa855f7, 0.46);
 
-    // Beat 1: Yank enemies in frontal 10m cone into melee range + stack +2 Fracture Marks!
+    // Beat 1: Yank enemies in frontal 10.2m cone into melee range + live glowing 3D Soul Chains!
+    this.soulReapTetherIds = [];
     for (const enemy of this.enemies) {
       if (enemy.aiState === 'dead' || enemy.aiState === 'dormant') continue;
       const dx = enemy.x - this.px;
@@ -5259,6 +6067,7 @@ export class ShadowstepEngine {
       const dot = (dx / d) * fwdX + (dz / d) * fwdZ;
       if (dot < SOUL_REAP_CONFIG.tetherConeCos && d > 3.2) continue;
 
+      this.soulReapTetherIds.push(enemy.id);
       this.vfx.spawnNullshotBeam(this.px, this.py + 1.15, this.pz, enemy.x, enemy.y + 1.1, enemy.z, 0x2dd4bf);
       if (d > SOUL_REAP_CONFIG.pullTargetDistance) {
         const pullDist = d - SOUL_REAP_CONFIG.pullTargetDistance;
@@ -5287,9 +6096,10 @@ export class ShadowstepEngine {
   }
 
   private completeSoulReapHarvest(state: SoulReapState): void {
+    this.soulReapTetherIds = [];
     this.vfx.spawnRiftScytheArc(this.px, this.py, this.pz, this.playerYaw, 3, false);
-    this.vfx.spawnShockwaveRing(this.px, this.py, this.pz, SOUL_REAP_CONFIG.harvestRadius, 0x2dd4bf, 0.38, true);
-    this.vfx.spawnBurst(this.px, this.py + 1.15, this.pz, 22, 0x2dd4bf, 7.2, 0.9, -4);
+    this.vfx.spawnShockwaveRing(this.px, this.py, this.pz, SOUL_REAP_CONFIG.harvestRadius, 0x2dd4bf, 0.4, true);
+    this.vfx.spawnBurst(this.px, this.py + 1.15, this.pz, 26, 0x2dd4bf, 7.6, 0.95, -4);
     this.audio.playRiftScytheSwing(3);
 
     let reapedCount = 0;
@@ -5319,34 +6129,7 @@ export class ShadowstepEngine {
       const jf = this.activeJudgementFlash;
       const step = stepJudgementFlash(jf, dt);
       for (const waveIdx of step.triggeredWaves) {
-        const dmg = JUDGEMENT_FLASH_CONFIG.waveDamages[waveIdx] ?? 20;
-        const poise = JUDGEMENT_FLASH_CONFIG.wavePoise[waveIdx] ?? 18;
-        const isFinal = waveIdx === JUDGEMENT_FLASH_CONFIG.waveTimesSec.length - 1;
-        const targets = jf.targetIds.length > 0
-          ? this.enemies.filter((e) => e.aiState !== 'dead' && jf.targetIds.includes(e.id))
-          : this.enemies.filter(
-              (e) =>
-                e.aiState !== 'dead' &&
-                e.aiState !== 'dormant' &&
-                Math.hypot(e.x - jf.anchorX, e.z - jf.anchorZ) <= JUDGEMENT_FLASH_CONFIG.fallbackRadius + e.radius
-            );
-        if (targets.length === 0) {
-          this.vfx.spawnSlashArc(jf.anchorX, this.py, jf.anchorZ, this.playerYaw + waveIdx * 1.1, isFinal ? 3 : 2, 0xe879f9);
-        }
-        this.audio.playDaggerSwing(isFinal ? 3 : 2, false);
-        for (const enemy of targets) {
-          this.vfx.spawnSlashArc(enemy.x, enemy.y, enemy.z, waveIdx * 1.15, isFinal ? 3 : 2, isFinal ? 0xf0abfc : 0xa855f7);
-          this.vfx.spawnBurst(enemy.x, enemy.y + 1.2, enemy.z, isFinal ? 18 : 10, 0xe879f9, 6.2, 0.85, -4);
-          if (isFinal) {
-            this.vfx.spawnShockwaveRing(enemy.x, enemy.y, enemy.z, 3.2, 0xa855f7, 0.3, true);
-          }
-          this.damageEnemy(enemy, dmg, isFinal ? 4.8 : 1.4, isFinal ? 0.036 : 0.014, isFinal ? 0.22 : 0.08, 0xe879f9, {
-            kind: 'blink',
-            poiseDamage: poise,
-            hitKey: `jflash_${jf.castSeq}_w${waveIdx}`,
-            popupLabelOverride: isFinal ? 'JUDGEMENT CUT' : undefined,
-          });
-        }
+        this.firePhaseBladeDimensionalWave(jf, waveIdx);
       }
       if (step.finished && this.activeJudgementFlash === jf) {
         this.activeJudgementFlash = null;
@@ -5374,6 +6157,9 @@ export class ShadowstepEngine {
       this.vy = 0;
       this.vz = 0;
       this.grounded = step.justLanded;
+      if (!step.justLanded && Math.random() < 0.45) {
+        this.vfx.spawnBurst(this.px, this.py + 0.4, this.pz, 3, 0xf59e0b, 3.2, 0.45, -4);
+      }
       if (step.justLanded && this.activeTitanLeap === leap) {
         this.activeTitanLeap = null;
         this.completeTitanLeapImpact(leap);
@@ -5399,6 +6185,7 @@ export class ShadowstepEngine {
       }
       if (step.finished && this.activeSoulReap === sr) {
         this.activeSoulReap = null;
+        this.soulReapTetherIds = [];
       }
     }
   }
@@ -5419,6 +6206,9 @@ export class ShadowstepEngine {
     consumeShadowBlink(this.combat);
     this.combat.blinkCooldown *= this.boonMods.blinkCooldownMult;
     this.stats.shadowBlinks += 1;
+    if (this.tutorialState) {
+      recordTutorialEvent(this.tutorialState, { type: 'signature_e' });
+    }
     this.specialAnimClip = null;
     this.specialAnimTimer = 0;
 
@@ -5716,7 +6506,7 @@ export class ShadowstepEngine {
     sparkHex: number,
     hitSource:
       | { kind: 'dagger'; step: 1 | 2 | 3; poiseDamage?: number; hitKey?: string; recursionDepth?: number }
-      | { kind: 'phase_blade'; step: 1 | 2 | 3; poiseDamage?: number; hitKey?: string; recursionDepth?: number }
+      | { kind: 'phase_blade'; step: 1 | 2 | 3; poiseDamage?: number; hitKey?: string; recursionDepth?: number; popupLabelOverride?: string }
       | { kind: 'resonance_staff'; step: 1 | 2 | 3; poiseDamage?: number; hitKey?: string; recursionDepth?: number }
       | { kind: 'greatsword'; step: 1 | 2 | 3; poiseDamage?: number; hitKey?: string; recursionDepth?: number }
       | { kind: 'rift_scythe'; step: 1 | 2 | 3; poiseDamage?: number; hitKey?: string; recursionDepth?: number; popupLabelOverride?: string }
@@ -6045,6 +6835,31 @@ export class ShadowstepEngine {
     this.stats.maxCombo = Math.max(this.stats.maxCombo, this.combat.comboCount);
     this.hitMarkerTimer = 0.22;
 
+    // Phase Blade (F) Chrono Iaido: every strike records a Spatial Rift Cut stack for simultaneous delayed detonation!
+    if (this.activeChronoIaido && hitSource.kind !== 'hades_call' && recursionDepth === 0) {
+      const stacks = recordChronoIaidoCut(this.activeChronoIaido, enemy.id, 1);
+      if (stacks > 0) {
+        this.vfx.spawnSlashArc(enemy.x, enemy.y + 0.2, enemy.z, stacks * 0.9, 1, 0xe879f9);
+      }
+    }
+
+    // Rift Scythe (F) Reaper's Mark: propagate 45% of all damage dealt across every other tethered enemy!
+    if (this.activeReapersMark && recursionDepth === 0 && hitSource.kind !== 'entropy_dot') {
+      const shared = computeSharedTetherDamage(this.activeReapersMark, enemy.id, finalAmount);
+      if (shared.sharedDamage > 0 && shared.targetIds.length > 0) {
+        for (const linkedId of shared.targetIds) {
+          const linked = this.enemies.find((e) => e.id === linkedId && e.aiState !== 'dead');
+          if (!linked) continue;
+          this.vfx.spawnNullshotBeam(enemy.x, enemy.y + 1.2, enemy.z, linked.x, linked.y + 1.2, linked.z, 0x2dd4bf);
+          this.damageEnemy(linked, shared.sharedDamage, 0, 0, 0.04, 0x2dd4bf, {
+            kind: 'hades_call',
+            hitKey: `tether_share_${this.activeReapersMark.castSeq}_${Math.round(this.elapsed * 20)}_${linked.id}`,
+            recursionDepth: recursionDepth + 1,
+          });
+        }
+      }
+    }
+
     if (
       hitSource.kind === 'dagger' ||
       hitSource.kind === 'phase_blade' ||
@@ -6196,6 +7011,24 @@ export class ShadowstepEngine {
       });
     }
 
+    // Track Tutorial Lobby primary hits & total damage dealt
+    if (this.tutorialState) {
+      const isPrimaryKind =
+        hitSource.kind === 'dagger' ||
+        hitSource.kind === 'phase_blade' ||
+        hitSource.kind === 'greatsword' ||
+        hitSource.kind === 'void_reaper' ||
+        hitSource.kind === 'void_bow' ||
+        hitSource.kind === 'rift_scythe' ||
+        hitSource.kind === 'resonance_staff' ||
+        hitSource.kind === 'mage_bolt';
+      if (isPrimaryKind) {
+        recordTutorialEvent(this.tutorialState, { type: 'primary_hit', damage: finalAmount });
+      } else {
+        recordTutorialEvent(this.tutorialState, { type: 'damage', amount: finalAmount });
+      }
+    }
+
     if (enemy.hp <= 0) {
       enemy.aiState = 'dead';
       enemy.activeAttack = null;
@@ -6206,6 +7039,9 @@ export class ShadowstepEngine {
       releaseLodgedCrystalsOnEnemyDeath(this.hadesSkills, enemy.id, enemy.x, enemy.y, enemy.z);
       this.tokenPool.release(enemy.id);
       this.stats.kills += 1;
+      if (this.encounterMode === 'tutorial_lobby' && this.tutorialState) {
+        recordTutorialEvent(this.tutorialState, { type: 'dummy_defeated', dummyId: enemy.id });
+      }
       if (this.encounterMode === 'anomaly_run') {
         const recorded = this.profileService.recordEnemyDefeated(
           this.activeOfficialRunId,
@@ -6359,6 +7195,9 @@ export class ShadowstepEngine {
     if (this.encounterMode === 'anchor_hub') {
       return 'The Anchor · Safehouse';
     }
+    if (this.encounterMode === 'tutorial_lobby') {
+      return 'The Anchor · Tutorial Lobby';
+    }
     if (this.encounterMode !== 'main') {
       return getArenaModeSpec(this.encounterMode).title;
     }
@@ -6426,6 +7265,13 @@ export class ShadowstepEngine {
     if (this.encounterMode === 'anomaly_run' && this.boonMods.incomingDamageReduction > 0) {
       mitigatedDamage = Math.max(1, Math.round(mitigatedDamage * (1 - this.boonMods.incomingDamageReduction)));
     }
+    // Gravebreaker (F) Colossus Form: 60% damage reduction while transformed!
+    if (this.activeColossusForm) {
+      mitigatedDamage = Math.max(
+        1,
+        Math.round(mitigatedDamage * (1 - COLOSSUS_FORM_CONFIG.damageReduction))
+      );
+    }
     const taken = applyPlayerDamage(this.combat, mitigatedDamage);
     if (taken <= 0) return;
     addCallGaugeFromCombat(this.hadesSkills, { isPlayerHurt: true });
@@ -6455,8 +7301,10 @@ export class ShadowstepEngine {
     const len = Math.hypot(dx, dz) || 1;
     const nx = dx / len;
     const nz = dz / len;
-    this.vx = nx * 6.5;
-    this.vz = nz * 6.5;
+    if (!this.activeColossusForm) {
+      this.vx = nx * 6.5;
+      this.vz = nz * 6.5;
+    }
     this.applyDirectionalCameraImpulse(nx, nz, 0.3, -0.06);
     this.vfx.spawnBurst(this.px, this.py + 1.15, this.pz, 12, DARK_MYTHIC_INT.dangerCoral, 5.0, 0.85, -8);
 
@@ -6656,16 +7504,20 @@ export class ShadowstepEngine {
     }
   }
 
-  private updateProjectiles(dt: number): void {
+  private updateProjectiles(dt: number, enemyDt: number = dt): void {
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       const p = this.projectiles[i];
-      p.age += dt;
+      const stepDt = p.owner === 'enemy' ? enemyDt : dt;
+      p.age += stepDt;
       if (p.age >= p.maxAge) {
         if (p.kind === 'hades_cast') {
           const floorY = groundHeightAt(p.x, p.z, p.y + 0.6) ?? this.py;
           dropRiftCrystalAt(this.hadesSkills, p.x, floorY, p.z);
           this.vfx.spawnBurst(p.x, floorY + 0.35, p.z, 8, 0xf43f5e, 3.8, 0.65, -5);
           this.emitHudSnapshot();
+        } else if (p.kind === 'staff_comet') {
+          const floorY = groundHeightAt(p.x, p.z, p.y + 0.6) ?? this.py;
+          this.detonateVoidComet(p.x, floorY, p.z, p.explosionRadius ?? 3.8, p.damage, p.castId ?? 0);
         }
         this.releaseProjectileVisual(p);
         this.projectiles.splice(i, 1);
@@ -6681,7 +7533,7 @@ export class ShadowstepEngine {
           const dy = target.y + 1.25 - p.y;
           const dz = target.z - p.z;
           const len = Math.hypot(dx, dy, dz) || 1;
-          const blend = 1 - Math.exp(-9 * dt);
+          const blend = 1 - Math.exp(-9 * stepDt);
           p.vx = THREE.MathUtils.lerp(p.vx, (dx / len) * speed, blend);
           p.vy = THREE.MathUtils.lerp(p.vy, (dy / len) * speed, blend);
           p.vz = THREE.MathUtils.lerp(p.vz, (dz / len) * speed, blend);
@@ -6695,9 +7547,9 @@ export class ShadowstepEngine {
       p.prevY = prevY;
       p.prevZ = prevZ;
 
-      p.x += p.vx * dt;
-      p.y += p.vy * dt;
-      p.z += p.vz * dt;
+      p.x += p.vx * stepDt;
+      p.y += p.vy * stepDt;
+      p.z += p.vz * stepDt;
       p.mesh.position.set(p.x, p.y, p.z);
       if (p.kind === 'spectral_dagger') {
         this._v1.set(p.vx, p.vy, p.vz);
@@ -6760,6 +7612,51 @@ export class ShadowstepEngine {
               kind: p.kind === 'crossfire_bolt' ? 'crossfire' : 'void_reaper',
               hitKey: `vr_${p.castId ?? 0}`,
             });
+            // Void Reapers (F) Gun-Kata Overclock: Auto-Ricochet to nearest nearby second enemy!
+            if (p.ricochetRemaining && p.ricochetRemaining > 0) {
+              p.ricochetRemaining -= 1;
+              const ricochetTarget = findGunKataRicochetTarget(
+                enemy.id,
+                enemy.x,
+                enemy.z,
+                this.enemies.map((e) => ({
+                  id: e.id,
+                  x: e.x,
+                  z: e.z,
+                  alive: e.aiState !== 'dead' && e.aiState !== 'dormant',
+                }))
+              );
+              if (ricochetTarget) {
+                const secondEnemy = this.enemies.find((e) => e.id === ricochetTarget.id && e.aiState !== 'dead');
+                if (secondEnemy) {
+                  const ratio = this.activeGunKataOverclock?.isGreater
+                    ? GUNKATA_OVERCLOCK_CONFIG.greaterRicochetDamageRatio
+                    : GUNKATA_OVERCLOCK_CONFIG.ricochetDamageRatio;
+                  this.vfx.spawnNullshotBeam(
+                    enemy.x,
+                    enemy.y + 1.2,
+                    enemy.z,
+                    secondEnemy.x,
+                    secondEnemy.y + 1.2,
+                    secondEnemy.z,
+                    0xfb923c
+                  );
+                  this.vfx.spawnBurst(secondEnemy.x, secondEnemy.y + 1.2, secondEnemy.z, 8, 0xfb923c, 4.8, 0.68, -2);
+                  this.damageEnemy(
+                    secondEnemy,
+                    Math.max(4, Math.round(p.damage * ratio)),
+                    1.2,
+                    0.012,
+                    0.07,
+                    0xfb923c,
+                    {
+                      kind: 'void_reaper',
+                      hitKey: `gk_ric_${p.castId ?? 0}_${secondEnemy.id}`,
+                    }
+                  );
+                }
+              }
+            }
           }
           if (!p.piercing) {
             this.releaseProjectileVisual(p);
@@ -6785,6 +7682,9 @@ export class ShadowstepEngine {
           dropRiftCrystalAt(this.hadesSkills, prevX, floorY, prevZ);
           this.vfx.spawnBurst(prevX, floorY + 0.5, prevZ, 10, 0xf43f5e, 4.8, 0.72, -6);
           this.emitHudSnapshot();
+        } else if (p.kind === 'staff_comet') {
+          const floorY = groundHeightAt(prevX, prevZ, prevY + 0.6) ?? this.py;
+          this.detonateVoidComet(prevX, floorY, prevZ, p.explosionRadius ?? 3.8, p.damage, p.castId ?? 0);
         } else {
           this.vfx.spawnBurst(p.x, p.y, p.z, 8, DARK_MYTHIC_INT.voidViolet, 4.5, 0.7, -6);
         }
@@ -6887,6 +7787,17 @@ export class ShadowstepEngine {
               this.damageEnemy(enemy, p.damage, 2.4, 0.034, 0.18, 0xf43f5e, {
                 kind: 'hades_cast',
                 hitKey: `cast_${p.castId ?? 0}`,
+              });
+            } else if (p.kind === 'staff_comet') {
+              this.detonateVoidComet(enemy.x, enemy.y, enemy.z, p.explosionRadius ?? 3.8, p.damage, p.castId ?? 0);
+            } else if (p.kind === 'staff_bolt' || p.kind === 'sanctum_bolt') {
+              this.vfx.spawnBurst(p.x, p.y, p.z, 10, p.kind === 'sanctum_bolt' ? 0x38e8f2 : 0xc084fc, 5.2, 0.78, -3);
+              this.audio.playMageBoltImpact({ x: enemy.x, y: enemy.y + 1.2, z: enemy.z });
+              this.damageEnemy(enemy, p.damage, 2.2, 0.02, 0.12, 0xc084fc, {
+                kind: 'resonance_staff',
+                step: p.weaponStep ?? 1,
+                poiseDamage: 18,
+                hitKey: `staff_spell_${p.castId ?? 0}`,
               });
             } else {
               this.damageEnemy(enemy, p.damage, 2.5, 0.022, 0.15, DARK_MYTHIC_INT.voidVioletBright, {
@@ -7516,6 +8427,51 @@ export class ShadowstepEngine {
       const dirX = toPx / distPlayer;
       const dirZ = toPz / distPlayer;
       const desiredYaw = Math.atan2(-dirX, -dirZ);
+
+      // In Tutorial Lobby, Training Dummies stand calmly, face the player, take knockback/stagger/marks, and never attack!
+      if (this.encounterMode === 'tutorial_lobby') {
+        e.yaw += shortestAngleDiff(e.yaw, desiredYaw) * (1 - Math.exp(-6 * dt));
+        if (e.knockbackTimer > 0) {
+          const moved = resolveHorizontalMovement(e.x, e.y, e.z, e.vx * dt, e.vz * dt, e.radius, true);
+          e.x = moved.x;
+          e.z = moved.z;
+        }
+        if (e.aiState === 'stagger' && e.stateTimer >= e.stateDuration) {
+          e.aiState = 'alert';
+          e.stateTimer = 0;
+        }
+        e.rig.root.position.set(e.x, e.y, e.z);
+        e.rig.root.rotation.y = e.yaw;
+        e.rig.updateVisuals(
+          dt,
+          this.elapsed,
+          e.aiState === 'stagger' ? 'stagger' : 'alert',
+          e.aiState === 'stagger' ? Math.min(1, e.stateTimer / Math.max(0.1, e.stateDuration)) : 0,
+          0,
+          this.combat.markedEnemyId === e.id,
+          e.hitFlash,
+          null,
+          0,
+          false,
+          getFractureMarkStacks(this.fractureMarks, e.id),
+          false
+        );
+        if (
+          (this.activeReapersMark && this.activeReapersMark.tetheredEnemyIds.includes(e.id)) ||
+          this.soulReapTetherIds.includes(e.id)
+        ) {
+          tetherLinks.push({
+            fromX: this.px,
+            fromY: this.py + 1.15,
+            fromZ: this.pz,
+            toX: e.x,
+            toY: e.y + 1.2,
+            toZ: e.z,
+          });
+        }
+        continue;
+      }
+
       const los = hasLineOfSight(enemyPos, playerPos);
 
       // Track player retreat velocity & behind-lingering pressure for context-sensitive combat AI
@@ -8230,10 +9186,14 @@ export class ShadowstepEngine {
             speed = cfg.strafeSpeed;
           }
 
+          const tetherSlow =
+            this.activeReapersMark && this.activeReapersMark.tetheredEnemyIds.includes(e.id)
+              ? REAPERS_MARK_CONFIG.enemyMoveSlowMult
+              : 1.0;
           e.steerX = steerX;
           e.steerZ = steerZ;
-          moveVx = steerX * speed;
-          moveVz = steerZ * speed;
+          moveVx = steerX * speed * tetherSlow;
+          moveVz = steerZ * speed * tetherSlow;
 
           const targetFaceYaw =
             (!los || isSprinting) && Math.hypot(steerX, steerZ) > 0.1
@@ -8414,6 +9374,21 @@ export class ShadowstepEngine {
         getFractureMarkStacks(this.fractureMarks, e.id),
         conduitProtected
       );
+
+      // Rift Scythe (F) Reaper's Mark & (E) Soul Tether: live 3D Soul Chain tether beams!
+      if (
+        (this.activeReapersMark && this.activeReapersMark.tetheredEnemyIds.includes(e.id)) ||
+        this.soulReapTetherIds.includes(e.id)
+      ) {
+        tetherLinks.push({
+          fromX: this.px,
+          fromY: this.py + 1.15,
+          fromZ: this.pz,
+          toX: e.x,
+          toY: e.y + 1.2,
+          toZ: e.z,
+        });
+      }
     }
     this.vfx.syncConduitTethers(tetherLinks);
     this.vfx.syncEnemyTelegraphs(this.enemyTelegraphScratch, this.elapsed);
@@ -8938,12 +9913,16 @@ export class ShadowstepEngine {
 
     const aliveEnemies = this.enemies.filter((e) => e.aiState !== 'dead').length;
     const waveTotalEnemies =
-      this.encounterMode !== 'main' && this.encounterMode !== 'anchor_hub'
+      this.encounterMode === 'tutorial_lobby'
+        ? TUTORIAL_DUMMY_SPAWNS.length
+        : this.encounterMode !== 'main' && this.encounterMode !== 'anchor_hub'
         ? this.challengeTotalEnemies
         : Math.max(1, aliveEnemies);
     const challengeLabel =
       this.encounterMode === 'anchor_hub'
         ? 'THE ANCHOR · SAFEHOUSE'
+        : this.encounterMode === 'tutorial_lobby'
+        ? 'THE ANCHOR · TUTORIAL LOBBY'
         : this.encounterMode === 'anomaly_run'
         ? `${URBAN_SCENE_META[this.anomalyRun.currentScene]?.sectorCode ?? 'SECTOR'} · Chamber ${this.anomalyRun.chamberNumber}/${this.anomalyRun.chamberTotal}`
         : this.encounterMode !== 'main'
@@ -8953,6 +9932,8 @@ export class ShadowstepEngine {
     const objectiveText =
       this.encounterMode === 'anchor_hub'
         ? 'Prepare at The Anchor · Step to the Departure Rift Gate'
+        : this.encounterMode === 'tutorial_lobby'
+        ? 'Practice LMB · RMB · E · F · Press 1–7 to switch weapons'
         : this.encounterMode === 'anomaly_run'
         ? this.anomalyRun.chamberCleared
           ? 'Room Cleared · Press E at an Exit'
@@ -9230,6 +10211,8 @@ export class ShadowstepEngine {
       stats: { ...this.stats },
       deathLog: this.deathLog,
       inAnchorHub: this.encounterMode === 'anchor_hub',
+      inTutorialLobby: this.encounterMode === 'tutorial_lobby',
+      tutorialState: snapshotTutorialLobbyState(this.tutorialState),
       hubInteractPrompt,
       hubTransitioning: this.hubState.departureInProgress,
       hubTransitionProgress: this.hubTransitionProgress,

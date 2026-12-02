@@ -129,7 +129,7 @@ const WEAPON_SHORT_DESC: Record<WeaponId, string> = {
   spectral_daggers: 'Fast dual blades. Mark enemies with RMB, then combo them for burst damage.',
   phase_blade: 'Electric-violet plasma katana with sweeping Iaido arcs and crescent wave specials.',
   void_bow: 'Recurve energy bow firing piercing 3rd-shot arrows and a 5-arrow Void Volley.',
-  resonance_staff: 'Arcane gyro polearm with wide harmonic sweeps and a pulling Resonance Pulse.',
+  resonance_staff: 'Floating void archmage catalyst casting homing Arcane Bolts, Star-Shards, and Void Comets.',
   gravebreaker: 'Heavy greatsword with wide arcs and a chargeable shockwave slam.',
   void_reapers: 'Dual pistols for rapid ranged fire and a piercing beam special.',
   rift_scythe: 'Long-reach scythe that pulls enemies together and detonates marks.',
@@ -151,7 +151,7 @@ function getDashHint(weapon: WeaponDefinition): string {
     case 'void_bow':
       return 'Fires twin snap-arrows mid-dash';
     case 'resonance_staff':
-      return 'Forward Pulse Thrust lunge';
+      return 'Blink Cast — fires 3 homing arcane orbs mid-dash';
     case 'gravebreaker':
       return 'Wide sweeping cleave';
     case 'void_reapers':

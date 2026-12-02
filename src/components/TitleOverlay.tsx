@@ -8,6 +8,7 @@ interface TitleOverlayProps {
   selectedAspectName?: string;
   selectedArtifactName?: string | null;
   onEnterAnchorHub: () => void;
+  onEnterTutorial: () => void;
   onStartDirectRun: () => void;
   onOpenAnchor: () => void;
   onOpenArmory: () => void;
@@ -31,6 +32,7 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({
   spendableResidue,
   selectedWeaponId,
   onEnterAnchorHub,
+  onEnterTutorial,
   onStartDirectRun,
   onOpenAnchor,
   onOpenArmory,
@@ -126,6 +128,18 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({
             className="px-5 py-3.5 bg-[#121622]/90 hover:bg-[#1b2233] text-[#e2e8f0] hover:text-[#f8fafc] border border-[#2d3748] hover:border-[#38e8f2]/75 text-sm font-medium tracking-[0.14em] uppercase transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#38e8f2]"
           >
             Safehouse
+          </button>
+
+          <button
+            type="button"
+            data-testid="enter-tutorial-btn"
+            onClick={(e) => {
+              e.currentTarget.blur();
+              onEnterTutorial();
+            }}
+            className="px-5 py-3.5 bg-[#121622]/90 hover:bg-[#1b2233] text-[#c084fc] hover:text-[#f8fafc] border border-[#4c1d95]/80 hover:border-[#c084fc] text-sm font-medium tracking-[0.14em] uppercase transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#c084fc]"
+          >
+            Tutorial
           </button>
         </div>
 

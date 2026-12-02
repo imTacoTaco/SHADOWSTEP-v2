@@ -3,10 +3,11 @@ import { getBoonRaritySpec } from '../game/boonCatalog';
 import { COMBAT_FORMS } from '../game/combat';
 import { computeLowHpFxParams } from '../game/lowHpFx';
 import { DARK_MYTHIC_HEX } from '../game/palette';
-import type { CombatForm, HubStationId, HudSnapshot, SpecialChamberCategory } from '../game/types';
+import type { CombatForm, HubStationId, HudSnapshot, SpecialChamberCategory, WeaponId } from '../game/types';
 import { getWeaponSkillKit, type WeaponSkillIconKind } from '../game/weaponSkills';
 import { BoonFamilyIcon, BuffGlyph, RarityEmblem, SynergyIcon } from './BoonIcons';
 import { QuickTipsOverlay } from './QuickTipsOverlay';
+import { TutorialOverlay } from './TutorialOverlay';
 
 const WeaponESkillIcon: React.FC<{ kind: WeaponSkillIconKind }> = ({ kind }) => {
   switch (kind) {
@@ -72,6 +73,10 @@ interface GameHudProps {
   onEnterDoor: (doorId: 'left' | 'right') => void;
   onInteractHubStation?: (stationId: HubStationId) => void;
   onOpenBuildOverview?: () => void;
+  onEnterTutorial?: () => void;
+  onTutorialSelectWeapon?: (weaponId: WeaponId) => void;
+  onTutorialRefillSkills?: () => void;
+  onTutorialStartRun?: () => void;
 }
 
 const CHAMBER_CATEGORY_LABEL: Record<SpecialChamberCategory, string> = {
@@ -227,6 +232,10 @@ export const GameHud: React.FC<GameHudProps> = ({
   onEnterDoor,
   onInteractHubStation,
   onOpenBuildOverview,
+  onEnterTutorial,
+  onTutorialSelectWeapon,
+  onTutorialRefillSkills,
+  onTutorialStartRun,
 }) => {
   const formMeta = COMBAT_FORMS.assassin;
   const hpPct = Math.max(0, Math.min(100, (hud.hp / hud.maxHp) * 100));
@@ -308,6 +317,22 @@ export const GameHud: React.FC<GameHudProps> = ({
                 </svg>
                 <span>{hud.playerProfile.anomalyResidue}</span>
               </span>
+              {onEnterTutorial && (
+                <>
+                  <span aria-hidden="true" className="text-[#475569]">·</span>
+                  <button
+                    type="button"
+                    data-testid="hub-enter-tutorial-btn"
+                    onClick={(e) => {
+                      e.currentTarget.blur();
+                      onEnterTutorial();
+                    }}
+                    className="pointer-events-auto px-2.5 py-0.5 text-[11px] font-semibold tracking-[0.14em] uppercase text-[#c084fc] hover:text-[#f8fafc] bg-[#121622]/90 border border-[#4c1d95]/80 hover:border-[#c084fc] transition-colors cursor-pointer"
+                  >
+                    Tutorial Lobby
+                  </button>
+                </>
+              )}
             </div>
           </div>
 
@@ -388,6 +413,15 @@ export const GameHud: React.FC<GameHudProps> = ({
         </>
       ) : (
         <>
+          {hud.inTutorialLobby && hud.tutorialState && onTutorialSelectWeapon && onTutorialRefillSkills && onTutorialStartRun && (
+            <TutorialOverlay
+              tutorial={hud.tutorialState}
+              weaponId={hud.weaponId}
+              onSelectWeapon={onTutorialSelectWeapon}
+              onRefillSkills={onTutorialRefillSkills}
+              onStartRun={onTutorialStartRun}
+            />
+          )}
           {/* Low-HP proportional screen-space heartbeat vignette & chromatic aberration */}
           {lowHpFx.active && (
             <div

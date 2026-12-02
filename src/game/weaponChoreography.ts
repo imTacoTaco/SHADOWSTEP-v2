@@ -436,77 +436,77 @@ export function evaluateChoreographyPose(id: ChoreographyId, rawT: number): Chor
       };
     }
 
-    // === RESONANCE STAFF (ARCANE GYRO POLEARM) ===
+    // === RESONANCE STAFF (VOID ARCHMAGE SPELLCASTER — NEVER MELEE BONKS!) ===
     case 'st_hit1': {
-      // Sweeping Arcane Polearm Forehand Arc
-      const s = snapSweep(t, 0.24, 0.5);
-      const b = bell(t, 0.46);
+      // Arcane Bolt: Right hand aims catalyst forward while left hand weaves an amethyst sigil
+      const cast = snapSweep(t, 0.16, 0.44);
+      const b = bell(t, 0.36);
       return {
-        rootSpinY: s * 0.56,
-        rootHopY: 0,
-        rootLeanX: b * 0.26,
-        rootLeanZ: -b * 0.16,
-        torsoDelta: [b * 0.2, s * 0.82, -b * 0.12],
-        rightArmDelta: [-0.55 - s * 0.85, s * 0.88, 0.48 * b],
-        leftArmDelta: [-0.28 * b, 0.52 * b, -0.42 * b],
-        rightForearmDelta: [-0.25 * b, 0.25 * s, 0.2 * b],
-        leftForearmDelta: [-0.22 * b, 0.18 * s, -0.18 * b],
-        squashScale: [1 + b * 0.05, 1 - b * 0.04, 1 + b * 0.08],
+        rootSpinY: -b * 0.22,
+        rootHopY: 0.14 + b * 0.12,
+        rootLeanX: -b * 0.08 + cast * 0.12,
+        rootLeanZ: -b * 0.06,
+        torsoDelta: [b * 0.06, -0.26 * b, -b * 0.05],
+        rightArmDelta: [-0.95 * b - cast * 0.28, 0.16 * b, -0.18 * b],
+        leftArmDelta: [-0.72 * b, -0.34 * b, 0.42 * b],
+        rightForearmDelta: [-0.14 * b, 0.1 * b, 0.0],
+        leftForearmDelta: [-0.36 * b, -0.22 * b, 0.18 * b],
+        squashScale: [1 - b * 0.03, 1 + b * 0.05, 1 + b * 0.04],
       };
     }
 
     case 'st_hit2': {
-      // Full 360° Gyroscopic Staff Flourish Whirlwind!
-      const spin = spinCurve(t, Math.PI * 2, 0.1, 0.8);
-      const b = bell(t, 0.48);
+      // Twin Star-Shards: Graceful floating dual-hand spell-weave flick releasing twin homing shards
+      const s = snapSweep(t, 0.18, 0.48);
+      const b = bell(t, 0.42);
       return {
-        rootSpinY: spin,
-        rootHopY: b * 0.28,
-        rootLeanX: b * 0.16,
-        rootLeanZ: b * 0.24,
-        torsoDelta: [b * 0.12, b * 0.74, b * 0.2],
-        rightArmDelta: [-0.62 * b, 0.88 * b, 1.24 * b],
-        leftArmDelta: [-0.48 * b, -0.68 * b, -0.96 * b],
-        rightForearmDelta: [-0.22 * b, 0.24 * b, 0.32 * b],
-        leftForearmDelta: [-0.22 * b, -0.24 * b, -0.32 * b],
-        squashScale: [1 + b * 0.1, 1 - b * 0.07, 1 + b * 0.1],
+        rootSpinY: s * 0.36,
+        rootHopY: 0.18 + b * 0.18,
+        rootLeanX: -b * 0.12,
+        rootLeanZ: b * 0.14,
+        torsoDelta: [-b * 0.08, s * 0.42, b * 0.1],
+        rightArmDelta: [-1.08 * b, 0.46 * b, -0.52 * b],
+        leftArmDelta: [-1.14 * b, -0.48 * b, 0.56 * b],
+        rightForearmDelta: [-0.18 * b, 0.24 * s, -0.14 * b],
+        leftForearmDelta: [-0.18 * b, -0.24 * s, 0.14 * b],
+        squashScale: [1 + b * 0.04, 1 + b * 0.06, 1 - b * 0.03],
       };
     }
 
     case 'st_hit3': {
-      // Soaring Amethyst Nova Staff Ground-Slam!
-      const hop = Math.sin(clamp01(t / 0.7) * Math.PI) * (t < 0.7 ? 0.64 : 0);
-      const slam = snapSweep(t, 0.36, 0.62);
-      const b = bell(t, 0.55);
+      // Void Comet: Levitates aloft raising staff skyward, then hurls an explosive amethyst comet forward!
+      const rise = Math.sin(clamp01(t / 0.78) * Math.PI) * (t < 0.78 ? 0.44 : 0);
+      const unleash = snapSweep(t, 0.34, 0.62);
+      const b = bell(t, 0.5);
       return {
-        rootSpinY: 0,
-        rootHopY: hop,
-        rootLeanX: slam * 0.5,
+        rootSpinY: (1 - unleash) * -0.18,
+        rootHopY: 0.16 + rise,
+        rootLeanX: -0.18 * (1 - unleash) + unleash * 0.24,
         rootLeanZ: 0,
-        torsoDelta: [slam * 0.56, 0, 0],
-        rightArmDelta: [-1.12 + slam * 1.68, -0.18 + slam * 0.45, 0.42 * (1 - slam)],
-        leftArmDelta: [-0.92 + slam * 1.38, 0.22 - slam * 0.35, -0.42 * (1 - slam)],
-        rightForearmDelta: [-0.44 * b, 0.16 * slam, 0.2 * b],
-        leftForearmDelta: [-0.44 * b, -0.16 * slam, -0.2 * b],
-        squashScale: [1 + b * 0.1, 1 - b * 0.09 + (hop > 0.2 ? 0.08 : 0), 1 + b * 0.1],
+        torsoDelta: [-0.22 * (1 - unleash) + unleash * 0.28, 0, 0],
+        rightArmDelta: [-1.45 + unleash * 0.55, 0.14 * b, -0.22 * (1 - unleash)],
+        leftArmDelta: [-1.38 + unleash * 0.52, -0.26 * b, 0.34 * (1 - unleash)],
+        rightForearmDelta: [-0.2 * b, 0.12 * unleash, 0],
+        leftForearmDelta: [-0.22 * b, -0.12 * unleash, 0],
+        squashScale: [1 - b * 0.04, 1 + b * 0.09, 1 + b * 0.06],
       };
     }
 
     case 'st_dash': {
-      // Forward Kinetic Pulse Polearm Lunge!
-      const b = bell(t, 0.35);
-      const thrust = snapSweep(t, 0.12, 0.4);
+      // Blink Cast: Agile floating arcane scatter volley mid-dash
+      const b = bell(t, 0.32);
+      const flick = snapSweep(t, 0.1, 0.38);
       return {
-        rootSpinY: -b * 0.45,
-        rootHopY: -b * 0.14,
-        rootLeanX: b * 0.46,
-        rootLeanZ: -b * 0.18,
-        torsoDelta: [b * 0.34, -0.48 * b, -0.14 * b],
-        rightArmDelta: [-1.22 * Math.max(0, thrust), 0.28 * b, 0.32 * b],
-        leftArmDelta: [-0.72 * Math.max(0, thrust), 0.36 * b, -0.25 * b],
-        rightForearmDelta: [-0.1 * b, 0.16 * b, 0],
-        leftForearmDelta: [-0.14 * b, 0.12 * b, 0],
-        squashScale: [1 - b * 0.07, 1 - b * 0.07, 1 + b * 0.18],
+        rootSpinY: -b * 0.34,
+        rootHopY: 0.18 + b * 0.16,
+        rootLeanX: -b * 0.14,
+        rootLeanZ: -b * 0.12,
+        torsoDelta: [b * 0.1, -0.34 * b, -0.1 * b],
+        rightArmDelta: [-1.18 * Math.max(0.15, flick), 0.22 * b, -0.28 * b],
+        leftArmDelta: [-1.05 * Math.max(0.15, flick), -0.32 * b, 0.42 * b],
+        rightForearmDelta: [-0.12 * b, 0.14 * b, 0],
+        leftForearmDelta: [-0.16 * b, -0.18 * b, 0],
+        squashScale: [1 - b * 0.05, 1 + b * 0.06, 1 + b * 0.1],
       };
     }
 
@@ -1226,93 +1226,93 @@ export const HIT_VFX_SIGNATURES: Readonly<Record<ChoreographyId, HitVfxSignature
     audioPitchOffset: 1.26,
   },
 
-  // Resonance Staff: Amethyst Sweep -> 360° Gyroscopic Whirlwind -> Magenta-Violet Nova Ground Slam -> Pulse Thrust
+  // Resonance Staff: Arcane Bolt -> Twin Star-Shards -> Void Comet -> Blink Cast (Pure Archmage Spellcraft)
   st_hit1: {
     id: 'st_hit1',
     shape: 'horizon_cleave',
-    label: 'Harmonic Sweep',
+    label: 'Arcane Bolt',
     deepHex: 0x240b42,
     midHex: 0xc084fc,
     edgeHex: 0xfaf5ff,
     accentHex: 0xa855f7,
-    radiusMult: 1.18,
-    widthMult: 1.05,
-    arcSpanRad: Math.PI * 0.96,
-    tiltX: 0.12,
-    tiltZ: -0.2,
+    radiusMult: 1.05,
+    widthMult: 0.95,
+    arcSpanRad: Math.PI * 0.7,
+    tiltX: 0.08,
+    tiltZ: -0.12,
     reverseSweep: false,
     spawnDoubleArc: false,
     spawnCrossArc: false,
     spawnGroundRing: false,
     spawnMachCone: false,
     shardCount: 10,
-    shakeMult: 1.08,
-    audioPitchOffset: 0.98,
+    shakeMult: 0.95,
+    audioPitchOffset: 1.08,
   },
   st_hit2: {
     id: 'st_hit2',
     shape: 'tornado_ring',
-    label: 'Gyroscopic Spin',
+    label: 'Twin Star-Shards',
     deepHex: 0x2d0a4e,
     midHex: 0xe879f9,
     edgeHex: 0xffffff,
     accentHex: 0x818cf8,
-    radiusMult: 1.32,
-    widthMult: 1.16,
-    arcSpanRad: Math.PI * 1.62,
-    tiltX: -0.06,
-    tiltZ: 0.16,
+    radiusMult: 1.15,
+    widthMult: 1.05,
+    arcSpanRad: Math.PI * 1.15,
+    tiltX: -0.05,
+    tiltZ: 0.12,
     reverseSweep: true,
     spawnDoubleArc: true,
     spawnCrossArc: false,
     spawnGroundRing: true,
     spawnMachCone: false,
-    shardCount: 18,
-    shakeMult: 1.3,
-    audioPitchOffset: 1.14,
+    shardCount: 14,
+    shakeMult: 1.15,
+    audioPitchOffset: 1.18,
   },
   st_hit3: {
     id: 'st_hit3',
     shape: 'overhead_fissure',
-    label: 'Amethyst Nova Slam',
+    label: 'Void Comet',
     deepHex: 0x2c0748,
     midHex: 0xd946ef,
     edgeHex: 0xffffff,
     accentHex: 0x38e8f2,
-    radiusMult: 1.44,
-    widthMult: 1.38,
-    arcSpanRad: Math.PI * 1.36,
-    tiltX: 0.06,
-    tiltZ: 1.32,
+    radiusMult: 1.38,
+    widthMult: 1.28,
+    arcSpanRad: Math.PI * 1.32,
+    tiltX: 0.04,
+    tiltZ: 0.18,
     reverseSweep: false,
     spawnDoubleArc: true,
     spawnCrossArc: true,
     spawnGroundRing: true,
     spawnMachCone: false,
-    shardCount: 26,
-    shakeMult: 1.75,
-    audioPitchOffset: 0.78,
+    shardCount: 24,
+    shakeMult: 1.6,
+    audioPitchOffset: 0.88,
   },
   st_dash: {
     id: 'st_dash',
     shape: 'piercing_lance',
-    label: 'Pulse Thrust',
+    label: 'Blink Cast',
     deepHex: 0x200a44,
     midHex: 0xe879f9,
     edgeHex: 0xffffff,
     accentHex: 0xc084fc,
-    radiusMult: 1.22,
-    widthMult: 0.96,
-    arcSpanRad: Math.PI * 0.74,
-    tiltX: 0.05,
-    tiltZ: 0.06,
+    radiusMult: 1.15,
+    widthMult: 0.92,
+    arcSpanRad: Math.PI * 0.72,
+    tiltX: 0.04,
+    tiltZ: 0.04,
     reverseSweep: false,
     spawnDoubleArc: false,
     spawnCrossArc: false,
     spawnGroundRing: true,
     spawnMachCone: true,
     shardCount: 14,
-    shakeMult: 1.28,
+    shakeMult: 1.15,
     audioPitchOffset: 1.24,
   },
 

@@ -98,6 +98,7 @@ export interface PlayerRig {
   setWeaponVisuals: (weaponId: WeaponId) => void;
   setWeaponCharge: (charging: boolean, chargeRatio: number) => void;
   setWeaponHeatVisual: (heatRatio: number, overheated: boolean) => void;
+  setUltimateVisuals: (weaponId: WeaponId, active: boolean, isGreater: boolean) => void;
   triggerPistolRecoil: (hand: 'left' | 'right') => void;
   setScytheExtension: (extensionRatio: number, sweepAngle?: number) => void;
   setHitFlash: (amount: number) => void;
@@ -537,6 +538,40 @@ export function createPlayerRig(
   let weaponOverheated = false;
   let scytheExtRatio = 0;
   let scytheSweepAngle = 0;
+  let ultimateVisualWeapon: WeaponId | null = null;
+  let ultimateVisualActive = false;
+  let ultimateVisualGreater = false;
+  let currentUltimateScale = 1.0;
+
+  // Orbiting Arcane Sanctum Familiar crystals (shown during Resonance Staff F Ultimate)
+  const sanctumFamiliarsGroup = new THREE.Group();
+  sanctumFamiliarsGroup.visible = false;
+  root.add(sanctumFamiliarsGroup);
+  const sanctumFamiliars: THREE.Group[] = [];
+  const familiarCoreGeo = new THREE.OctahedronGeometry(0.17, 0);
+  const familiarHaloGeo = new THREE.TorusGeometry(0.28, 0.024, 8, 22);
+  const familiarCoreMat = new THREE.MeshStandardMaterial({
+    color: 0xe879f9,
+    emissive: 0xc084fc,
+    emissiveIntensity: 2.1,
+    roughness: 0.15,
+    metalness: 0.4,
+  });
+  const familiarHaloMat = new THREE.MeshBasicMaterial({
+    color: 0x38e8f2,
+    transparent: true,
+    opacity: 0.85,
+  });
+  for (let i = 0; i < 3; i++) {
+    const fGroup = new THREE.Group();
+    const core = new THREE.Mesh(familiarCoreGeo, familiarCoreMat);
+    const halo = new THREE.Mesh(familiarHaloGeo, familiarHaloMat);
+    halo.rotation.x = Math.PI * 0.42;
+    fGroup.add(core, halo);
+    sanctumFamiliarsGroup.add(fGroup);
+    sanctumFamiliars.push(fGroup);
+  }
+
   let currentClip: PlayerClipName = 'Idle';
   let pendingPlay: { name: PlayerClipName; fade: number; speed: number; loopOnce: boolean } = {
     name: 'Idle',
@@ -555,8 +590,14 @@ export function createPlayerRig(
   const overlayQuatScratch = new THREE.Quaternion();
   const overlayEulerScratch = new THREE.Euler(0, 0, 0, 'XYZ');
 
-  const getAssassinBaseScale = (): [number, number, number] =>
-    heroRetargeter ? [1.0, 1.0, 1.0] : [0.95, 1.07, 0.95];
+  const getAssassinBaseScale = (): [number, number, number] => {
+    const base: [number, number, number] = heroRetargeter ? [1.0, 1.0, 1.0] : [0.95, 1.07, 0.95];
+    return [
+      base[0] * currentUltimateScale,
+      base[1] * currentUltimateScale,
+      base[2] * currentUltimateScale,
+    ];
+  };
 
   const applyClipToForm = (
     formRig: FormRigInstance | null,
@@ -1059,13 +1100,16 @@ export function createPlayerRig(
     const isLoco = isIdleLike || clip === 'Run';
 
     if (activeWeapon === 'gravebreaker') {
+      // GRAVEBREAKER: Wide Grounded Titan Juggernaut Stance — heavy greatsword resting boldly over right shoulder
       const gbPose = (clip && GREATSWORD_CLIP_POSES[clip]) || DEFAULT_GREATSWORD_POSE;
 
       if (activeRig.gravebreakerMount) {
-        const chargeRaise = weaponCharging ? -0.25 * weaponChargeRatio : 0;
+        const chargeRaise = weaponCharging ? -0.28 * weaponChargeRatio : 0;
+        const shoulderRestX = isIdleLike && !activeChoreoId ? -0.42 : gbPose.weaponRot[0];
+        const shoulderRestZ = isIdleLike && !activeChoreoId ? -0.26 : gbPose.weaponRot[2];
         activeRig.gravebreakerMount.rotation.x = THREE.MathUtils.lerp(
           activeRig.gravebreakerMount.rotation.x,
-          gbPose.weaponRot[0] + chargeRaise,
+          shoulderRestX + chargeRaise,
           damp
         );
         activeRig.gravebreakerMount.rotation.y = THREE.MathUtils.lerp(
@@ -1075,38 +1119,45 @@ export function createPlayerRig(
         );
         activeRig.gravebreakerMount.rotation.z = THREE.MathUtils.lerp(
           activeRig.gravebreakerMount.rotation.z,
-          gbPose.weaponRot[2],
+          shoulderRestZ,
           damp
         );
       }
 
       if (clip !== 'Death') {
-        if (isIdleLike && !activeChoreoId) {
-          // Hold heavy greatsword clear of right shoulder/hoodie sleeve
-          applyBoneOverlay(activeRig.rightUpperArmBone, 0.14, 0.18, -0.24);
-          applyBoneOverlay(activeRig.rightForearmBone, 0.16, 0.0, 0.0);
+        if (canApplyStance && isLoco) {
+          const s = clip === 'Run' ? 0.65 : clip === 'Walk' ? 0.85 : 1.0;
+          // Heavy greatsword braced high over right shoulder; left arm bracing low/forward
+          applyBoneOverlay(activeRig.spineUpperBone, 0.14 * s, -0.24 * s, 0.08 * s);
+          applyBoneOverlay(activeRig.rightUpperArmBone, -0.44 * s, 0.28 * s, -0.34 * s);
+          applyBoneOverlay(activeRig.rightForearmBone, 0.56 * s, -0.18 * s, 0.0);
+          applyBoneOverlay(activeRig.leftUpperArmBone, 0.28 * s, -0.24 * s, 0.22 * s);
+          applyBoneOverlay(activeRig.leftForearmBone, 0.42 * s, -0.25 * s, 0.0);
+        } else {
+          applyBoneOverlay(
+            activeRig.leftUpperArmBone,
+            gbPose.leftArmOverlay[0],
+            gbPose.leftArmOverlay[1],
+            gbPose.leftArmOverlay[2]
+          );
+          applyBoneOverlay(
+            activeRig.leftForearmBone,
+            gbPose.leftForearmOverlay[0],
+            gbPose.leftForearmOverlay[1],
+            gbPose.leftForearmOverlay[2]
+          );
+          applyBoneOverlay(activeRig.spineUpperBone, gbPose.torsoPitch, 0, 0);
         }
-        applyBoneOverlay(
-          activeRig.leftUpperArmBone,
-          gbPose.leftArmOverlay[0],
-          gbPose.leftArmOverlay[1],
-          gbPose.leftArmOverlay[2]
-        );
-        applyBoneOverlay(
-          activeRig.leftForearmBone,
-          gbPose.leftForearmOverlay[0],
-          gbPose.leftForearmOverlay[1],
-          gbPose.leftForearmOverlay[2]
-        );
-        applyBoneOverlay(activeRig.spineUpperBone, gbPose.torsoPitch, 0, 0);
       }
 
       const gbIntensity =
-        clip === 'GbAttack3' || clip === 'GbRuptureRelease'
+        ultimateVisualActive && ultimateVisualWeapon === 'gravebreaker'
+          ? 1.0
+          : clip === 'GbAttack3' || clip === 'GbRuptureRelease'
           ? 1.0
           : clip === 'GbAttack1' || clip === 'GbAttack2' || clip === 'GbDashStrike'
           ? 0.72
-          : 0.0;
+          : 0.08;
       activeRig.gravebreakerVisual?.update(
         dt,
         daggerElapsed,
@@ -1114,6 +1165,7 @@ export function createPlayerRig(
         weaponCharging ? weaponChargeRatio : 0
       );
     } else if (activeWeapon === 'void_reapers') {
+      // VOID REAPERS: Balanced Akimbo Gun-Fu Stance — twin pistols held forward & crossed at tactical ready angle
       const isFiring =
         clip === 'VrFireRight' ||
         clip === 'VrFireLeft' ||
@@ -1123,43 +1175,42 @@ export function createPlayerRig(
 
       if (clip !== 'Death' && clip !== 'Dash' && clip !== 'HitReact') {
         if (isLoco && !activeChoreoId) {
-          // Balanced twin-gunfighter stance: both forearms raised forward with upright slides
-          const stanceScale = clip === 'Run' ? 0.78 : 1.0;
+          const stanceScale = clip === 'Run' ? 0.82 : 1.0;
+          applyBoneOverlay(activeRig.spineUpperBone, 0.1 * stanceScale, 0.08 * stanceScale, 0.0);
           applyBoneOverlay(
             activeRig.leftUpperArmBone,
-            0.18 * stanceScale,
-            -0.25 * stanceScale,
-            0.14 * stanceScale
+            0.26 * stanceScale,
+            -0.3 * stanceScale,
+            0.18 * stanceScale
           );
           applyBoneOverlay(
             activeRig.leftForearmBone,
-            0.95 * stanceScale,
-            -0.42 * stanceScale,
+            1.04 * stanceScale,
+            -0.46 * stanceScale,
             0.0
           );
           applyBoneOverlay(
             activeRig.rightUpperArmBone,
-            0.18 * stanceScale,
-            0.16 * stanceScale,
-            -0.14 * stanceScale
+            0.26 * stanceScale,
+            0.22 * stanceScale,
+            -0.18 * stanceScale
           );
           applyBoneOverlay(
             activeRig.rightForearmBone,
-            0.95 * stanceScale,
-            0.42 * stanceScale,
+            1.04 * stanceScale,
+            0.46 * stanceScale,
             0.0
           );
         } else if (isFiring || isChargingNull) {
-          applyBoneOverlay(activeRig.leftUpperArmBone, 0.34, -0.22, 0.10);
-          applyBoneOverlay(activeRig.leftForearmBone, 0.88, -0.38, 0.0);
-          applyBoneOverlay(activeRig.rightUpperArmBone, 0.34, 0.14, -0.10);
-          applyBoneOverlay(activeRig.rightForearmBone, 0.88, 0.38, 0.0);
+          applyBoneOverlay(activeRig.leftUpperArmBone, 0.36, -0.24, 0.12);
+          applyBoneOverlay(activeRig.leftForearmBone, 0.92, -0.38, 0.0);
+          applyBoneOverlay(activeRig.rightUpperArmBone, 0.36, 0.16, -0.12);
+          applyBoneOverlay(activeRig.rightForearmBone, 0.92, 0.38, 0.0);
         }
       }
 
-      // Keep pistol mounts firmly locked to the closed palm grip
       const aimPitch =
-        isFiring || isChargingNull ? 0.04 : clip === 'Sprint' ? -0.10 : 0.0;
+        isFiring || isChargingNull ? 0.04 : clip === 'Sprint' ? -0.1 : 0.0;
       if (activeRig.voidReaperRightMount) {
         activeRig.voidReaperRightMount.rotation.x = THREE.MathUtils.lerp(
           activeRig.voidReaperRightMount.rotation.x,
@@ -1199,15 +1250,19 @@ export function createPlayerRig(
       activeRig.voidReaperRightVisual?.update(dt, daggerElapsed);
       activeRig.voidReaperLeftVisual?.update(dt, daggerElapsed);
     } else if (activeWeapon === 'rift_scythe') {
+      // RIFT SCYTHE: Tall Brooding Cross-Guard Reaper Stance — scythe held diagonally across torso with blade looming high
       const isScytheAttack =
         clip === 'RsChainLash' ||
         clip === 'RsCrescentSweep' ||
         clip === 'RsRiftReap' ||
         clip === 'RsSeverance';
-      if (canApplyStance && isIdleLike) {
-        // Angle right arm cleanly outward so the crescent scythe clears the right shoulder
-        applyBoneOverlay(activeRig.rightUpperArmBone, 0.14, 0.22, -0.22);
-        applyBoneOverlay(activeRig.rightForearmBone, 0.18, 0.0, 0.0);
+      if (canApplyStance && isLoco) {
+        const s = clip === 'Run' ? 0.6 : clip === 'Walk' ? 0.82 : 1.0;
+        applyBoneOverlay(activeRig.spineUpperBone, -0.04 * s, -0.24 * s, -0.06 * s);
+        applyBoneOverlay(activeRig.rightUpperArmBone, 0.24 * s, 0.34 * s, -0.32 * s);
+        applyBoneOverlay(activeRig.rightForearmBone, 0.42 * s, 0.22 * s, 0.0);
+        applyBoneOverlay(activeRig.leftUpperArmBone, 0.36 * s, 0.38 * s, 0.28 * s);
+        applyBoneOverlay(activeRig.leftForearmBone, 0.62 * s, 0.24 * s, 0.0);
       }
       const targetPitch =
         clip === 'RsEventHorizon'
@@ -1215,15 +1270,15 @@ export function createPlayerRig(
           : clip === 'RsCrescentSweep' || clip === 'RsSeverance'
           ? -0.12
           : clip === 'Sprint'
-          ? 0.42
-          : -0.18;
-      const targetYaw = isScytheAttack || clip === 'RsEventHorizon' ? 0.0 : 0.22;
+          ? 0.48
+          : -0.28;
+      const targetYaw = isScytheAttack || clip === 'RsEventHorizon' ? 0.0 : 0.34;
       const targetRoll =
         clip === 'RsCrescentSweep' || clip === 'RsSeverance'
           ? 1.28
           : clip === 'RsChainLash'
           ? 0.35
-          : -0.16;
+          : -0.34;
       if (activeRig.riftScytheMount) {
         activeRig.riftScytheMount.rotation.x = THREE.MathUtils.lerp(
           activeRig.riftScytheMount.rotation.x,
@@ -1246,20 +1301,25 @@ export function createPlayerRig(
           ? 1.0
           : isScytheAttack
           ? 0.72
-          : 0.1;
+          : 0.16;
       activeRig.riftScytheVisual?.setExtension(scytheExtRatio, scytheSweepAngle);
       activeRig.riftScytheVisual?.update(dt, daggerElapsed, rsIntensity);
     } else if (activeWeapon === 'phase_blade') {
+      // PHASE BLADE: Side-On Samurai Iaido Stance — torso turned side-on, katana angled low-right, off-hand poised on sheath
       const isAttack =
         clip === 'Attack1' ||
         clip === 'Attack2' ||
         clip === 'Attack3' ||
         clip === 'DashStrike' ||
         clip === 'ThrowDagger';
-      if (canApplyStance && isIdleLike) {
-        // Heroic katana guard: right arm extended slightly outward clear of sleeve
-        applyBoneOverlay(activeRig.rightUpperArmBone, 0.12, 0.20, -0.22);
-        applyBoneOverlay(activeRig.rightForearmBone, 0.18, 0.0, 0.0);
+      if (canApplyStance && isLoco) {
+        const s = clip === 'Run' ? 0.58 : clip === 'Walk' ? 0.82 : 1.0;
+        applyBoneOverlay(activeRig.spineUpperBone, 0.08 * s, -0.38 * s, 0.05 * s);
+        applyBoneOverlay(activeRig.rightUpperArmBone, -0.18 * s, 0.36 * s, -0.34 * s);
+        applyBoneOverlay(activeRig.rightForearmBone, 0.34 * s, 0.24 * s, 0.0);
+        // Off-hand poised near left hip / scabbard draw line
+        applyBoneOverlay(activeRig.leftUpperArmBone, 0.42 * s, 0.46 * s, 0.18 * s);
+        applyBoneOverlay(activeRig.leftForearmBone, 0.74 * s, 0.35 * s, 0.0);
       }
       const targetPitch =
         clip === 'Attack3'
@@ -1267,11 +1327,11 @@ export function createPlayerRig(
           : clip === 'Attack2'
           ? -0.14
           : clip === 'Sprint'
-          ? 0.45
-          : -0.18;
-      const targetYaw = isAttack ? 0.0 : 0.28;
+          ? 0.58
+          : 0.24;
+      const targetYaw = isAttack ? 0.0 : 0.42;
       const targetRoll =
-        clip === 'Attack1' ? 0.82 : clip === 'Attack2' ? -0.96 : -0.14;
+        clip === 'Attack1' ? 0.82 : clip === 'Attack2' ? -0.96 : -0.22;
       if (activeRig.phaseBladeMount) {
         activeRig.phaseBladeMount.rotation.x = THREE.MathUtils.lerp(
           activeRig.phaseBladeMount.rotation.x,
@@ -1289,20 +1349,25 @@ export function createPlayerRig(
           damp
         );
       }
-      const pbIntensity = clip === 'Attack3' ? 1.0 : isAttack ? 0.75 : 0.22;
+      const pbIntensity = clip === 'Attack3' ? 1.0 : isAttack ? 0.75 : 0.28;
       activeRig.phaseBladeVisual?.update(dt, daggerElapsed, pbIntensity);
     } else if (activeWeapon === 'void_bow') {
+      // VOID BOW: Side-Angled Ranger Archer Stance — torso turned side-on, left arm aimed forward, right hand poised on bowstring
       const isFiring =
         clip === 'VrFireRight' ||
         clip === 'VrFireLeft' ||
         clip === 'VrCrossfire' ||
         clip === 'ThrowDagger';
       if (clip !== 'Death' && clip !== 'Dash' && clip !== 'HitReact') {
-        // Raised left-arm archer stance: bow stands upright and aims straight forward, clear of sleeve
-        const raiseX = isFiring ? 0.96 : clip === 'Run' ? 0.68 : 0.86;
-        const elbowX = isFiring ? 0.18 : 0.22;
-        applyBoneOverlay(activeRig.leftUpperArmBone, raiseX, -0.26, 0.24);
+        const s = clip === 'Run' ? 0.72 : 1.0;
+        const raiseX = isFiring ? 1.02 : clip === 'Run' ? 0.72 : 0.92;
+        const elbowX = isFiring ? 0.16 : 0.22;
+        applyBoneOverlay(activeRig.spineUpperBone, 0.04 * s, 0.38 * s, 0.0);
+        applyBoneOverlay(activeRig.leftUpperArmBone, raiseX, -0.28, 0.26);
         applyBoneOverlay(activeRig.leftForearmBone, elbowX, 0.0, 0.0);
+        // Right drawing hand pulled back toward cheek/bowstring
+        applyBoneOverlay(activeRig.rightUpperArmBone, (isFiring ? 0.72 : 0.48) * s, -0.44 * s, -0.34 * s);
+        applyBoneOverlay(activeRig.rightForearmBone, (isFiring ? 1.24 : 0.96) * s, -0.32 * s, 0.0);
       }
       if (activeRig.voidBowMount) {
         activeRig.voidBowMount.rotation.x = THREE.MathUtils.lerp(
@@ -1322,37 +1387,41 @@ export function createPlayerRig(
         );
       }
       const drawPulse = isFiring
-        ? 0.92
-        : 0.24 + Math.sin(daggerElapsed * 2.4) * 0.08;
+        ? 0.95
+        : 0.28 + Math.sin(daggerElapsed * 2.4) * 0.08;
       activeRig.voidBowVisual?.setDrawRatio(drawPulse);
-      activeRig.voidBowVisual?.update(dt, daggerElapsed, isFiring ? 1.0 : 0.25);
+      activeRig.voidBowVisual?.update(dt, daggerElapsed, isFiring ? 1.0 : 0.3);
     } else if (activeWeapon === 'resonance_staff') {
-      const isStaffAttack =
-        clip === 'RsChainLash' ||
-        clip === 'RsCrescentSweep' ||
-        clip === 'RsRiftReap' ||
-        clip === 'RsSeverance' ||
-        clip === 'RsEventHorizon';
-      if (canApplyStance && isIdleLike) {
-        // Stately outward battle-staff stance clear of hoodie sleeve
-        applyBoneOverlay(activeRig.rightUpperArmBone, 0.14, 0.18, -0.20);
-        applyBoneOverlay(activeRig.rightForearmBone, 0.22, 0.0, 0.0);
+      // RESONANCE STAFF: Floating Upright Void Archmage Stance — staff held vertically aloft, left palm raised channeling runes
+      const isCasting =
+        clip === 'MageCast' ||
+        clip === 'MageNova' ||
+        clip === 'MageVeil' ||
+        clip === 'RsEventHorizon' ||
+        clip === 'HadesCall' ||
+        clip === 'HadesGreaterCall';
+      if (canApplyStance && isLoco) {
+        const s = clip === 'Run' ? 0.85 : 1.0;
+        const runePulse = Math.sin(daggerElapsed * 3.1) * 0.06;
+        // Serene proud levitating posture — NEVER hunched like a brawler
+        applyBoneOverlay(activeRig.spineUpperBone, -0.09 * s, 0.14 * s, 0.0);
+        // Right hand holds catalyst staff upright & proud beside shoulder
+        applyBoneOverlay(activeRig.rightUpperArmBone, 0.38 * s, 0.22 * s, -0.28 * s);
+        applyBoneOverlay(activeRig.rightForearmBone, 0.68 * s, 0.1 * s, 0.0);
+        // Left hand raised forward open, channeling floating amethyst runes
+        applyBoneOverlay(activeRig.leftUpperArmBone, (0.62 + runePulse) * s, -0.32 * s, 0.36 * s);
+        applyBoneOverlay(activeRig.leftForearmBone, (0.78 - runePulse) * s, -0.28 * s, 0.0);
       }
       const targetPitch =
-        clip === 'RsEventHorizon'
-          ? -0.82
-          : clip === 'RsCrescentSweep'
-          ? -0.1
+        clip === 'MageNova' || clip === 'RsEventHorizon'
+          ? -0.78
+          : clip === 'MageCast'
+          ? -0.46
           : clip === 'Sprint'
-          ? 0.48
-          : -0.16;
-      const targetYaw = isStaffAttack ? 0.0 : 0.20;
-      const targetRoll =
-        clip === 'RsCrescentSweep'
-          ? 1.18
-          : clip === 'RsChainLash'
-          ? 0.42
-          : -0.14;
+          ? 0.18
+          : -0.08;
+      const targetYaw = isCasting ? 0.0 : 0.12;
+      const targetRoll = isCasting ? 0.06 : -0.06;
       if (activeRig.resonanceStaffMount) {
         activeRig.resonanceStaffMount.rotation.x = THREE.MathUtils.lerp(
           activeRig.resonanceStaffMount.rotation.x,
@@ -1371,20 +1440,21 @@ export function createPlayerRig(
         );
       }
       const stIntensity =
-        clip === 'RsRiftReap' || clip === 'RsEventHorizon'
+        clip === 'MageNova' || clip === 'RsEventHorizon' || (ultimateVisualActive && ultimateVisualWeapon === 'resonance_staff')
           ? 1.0
-          : isStaffAttack
-          ? 0.78
-          : 0.24;
+          : isCasting
+          ? 0.84
+          : 0.42;
       activeRig.resonanceStaffVisual?.update(dt, daggerElapsed, stIntensity);
     } else {
-      // Spectral Daggers: athletic symmetric orthodox dual-dagger ready stance with handles locked in fists
+      // SPECTRAL DAGGERS: Low Crouched Predator Assassin Stance — reverse-grip twin blades angled back, forward ninja lean
       if (canApplyStance && isLoco) {
-        const s = clip === 'Run' ? 0.45 : clip === 'Walk' ? 0.75 : 1.0;
-        applyBoneOverlay(activeRig.leftUpperArmBone, 0.16 * s, -0.32 * s, 0.24 * s);
-        applyBoneOverlay(activeRig.leftForearmBone, 0.24 * s, -0.48 * s, 0.0);
-        applyBoneOverlay(activeRig.rightUpperArmBone, 0.26 * s, 0.22 * s, -0.26 * s);
-        applyBoneOverlay(activeRig.rightForearmBone, 0.24 * s, 0.34 * s, 0.0);
+        const s = clip === 'Run' ? 0.72 : clip === 'Walk' ? 0.88 : 1.0;
+        applyBoneOverlay(activeRig.spineUpperBone, 0.22 * s, 0.08 * s, 0.0);
+        applyBoneOverlay(activeRig.leftUpperArmBone, -0.18 * s, -0.44 * s, 0.38 * s);
+        applyBoneOverlay(activeRig.leftForearmBone, 0.42 * s, -0.52 * s, 0.0);
+        applyBoneOverlay(activeRig.rightUpperArmBone, -0.12 * s, 0.42 * s, -0.42 * s);
+        applyBoneOverlay(activeRig.rightForearmBone, 0.36 * s, 0.48 * s, 0.0);
       }
       const targetPose = (clip && DAGGER_CLIP_POSES[clip]) || DEFAULT_DAGGER_POSE;
       if (activeRig.leftDaggerMount) {
@@ -1439,7 +1509,43 @@ export function createPlayerRig(
       daggerElapsed += dt;
       const damp = 1 - Math.exp(-22 * dt);
 
+      // Smoothly scale up +18% during Gravebreaker Colossus Form F Ultimate!
+      const targetUltScale =
+        ultimateVisualActive && ultimateVisualWeapon === 'gravebreaker' ? 1.18 : 1.0;
+      currentUltimateScale = THREE.MathUtils.lerp(
+        currentUltimateScale,
+        targetUltScale,
+        1 - Math.exp(-9 * dt)
+      );
+
+      // Update orbiting Arcane Sanctum Familiar crystals (Resonance Staff F Ultimate)
+      const showFamiliars =
+        ultimateVisualActive && ultimateVisualWeapon === 'resonance_staff';
+      sanctumFamiliarsGroup.visible = showFamiliars;
+      if (showFamiliars) {
+        const count = ultimateVisualGreater ? 3 : 2;
+        for (let i = 0; i < sanctumFamiliars.length; i++) {
+          const f = sanctumFamiliars[i];
+          f.visible = i < count;
+          if (i < count) {
+            const angle = daggerElapsed * 2.5 + (i / count) * Math.PI * 2;
+            f.position.set(
+              Math.cos(angle) * 1.45,
+              1.55 + Math.sin(daggerElapsed * 4.2 + i * 2.1) * 0.16,
+              Math.sin(angle) * 1.45
+            );
+            f.rotation.y = daggerElapsed * 3.4 + i;
+            f.rotation.x = Math.sin(daggerElapsed * 2.3 + i) * 0.35;
+          }
+        }
+      }
+
       const [baseSx, baseSy, baseSz] = getAssassinBaseScale();
+      // Resonance Staff Archmage glides with a gentle levitating hover above the floor!
+      const archmageHoverY =
+        activeWeapon === 'resonance_staff' && activeRig.activeClip !== 'Death'
+          ? 0.16 + Math.sin(daggerElapsed * 2.8) * 0.055
+          : 0;
 
       // Apply procedural per-hit skeletal choreography overlay (distinct spins, leaps, lunges & arm arcs!)
       if (activeChoreoId && activeRig.activeClip !== 'Death') {
@@ -1447,7 +1553,7 @@ export function createPlayerRig(
         const t = choreoElapsed / choreoDuration;
         if (t >= 1.0) {
           activeChoreoId = null;
-          activeRig.container.position.y = 0;
+          activeRig.container.position.y = archmageHoverY;
           activeRig.container.rotation.set(0, Math.PI, 0);
           activeRig.container.scale.set(baseSx, baseSy, baseSz);
         } else {
@@ -1496,7 +1602,11 @@ export function createPlayerRig(
           );
         }
       } else {
-        activeRig.container.position.y = THREE.MathUtils.lerp(activeRig.container.position.y, 0, damp);
+        activeRig.container.position.y = THREE.MathUtils.lerp(
+          activeRig.container.position.y,
+          archmageHoverY,
+          damp
+        );
         activeRig.container.rotation.x = THREE.MathUtils.lerp(activeRig.container.rotation.x, 0, damp);
         activeRig.container.rotation.y = Math.PI;
         activeRig.container.rotation.z = THREE.MathUtils.lerp(activeRig.container.rotation.z, 0, damp);
@@ -1616,6 +1726,14 @@ export function createPlayerRig(
     setWeaponVisuals,
     setWeaponCharge,
     setWeaponHeatVisual,
+    setUltimateVisuals: (weaponId: WeaponId, active: boolean, isGreater: boolean) => {
+      ultimateVisualWeapon = active ? weaponId : null;
+      ultimateVisualActive = active;
+      ultimateVisualGreater = active && isGreater;
+      if (!active) {
+        sanctumFamiliarsGroup.visible = false;
+      }
+    },
     triggerPistolRecoil,
     setScytheExtension,
     setHitFlash,

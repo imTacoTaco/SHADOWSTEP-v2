@@ -112,7 +112,7 @@ export type ArenaModeId = MixedChallengeId | TestArenaId | PrototypeArenaId;
 
 export type ActiveWorldId = 'anchor_hub' | 'chapel' | UrbanSceneId;
 
-export type EncounterMode = 'main' | 'anchor_hub' | ArenaModeId;
+export type EncounterMode = 'main' | 'anchor_hub' | 'tutorial_lobby' | ArenaModeId;
 
 export type BoonAspect = 'spectral' | 'overdrive' | 'void';
 
@@ -679,6 +679,8 @@ export interface HudSnapshot {
   deathLog: DeathLogSummary | null;
   // M8.5A/B Physical Safehouse Hub state
   inAnchorHub: boolean;
+  inTutorialLobby: boolean;
+  tutorialState: import('./tutorialLobby').TutorialLobbySnapshot | null;
   hubInteractPrompt: HubInteractionPrompt | null;
   hubTransitioning: boolean;
   hubTransitionProgress: number;

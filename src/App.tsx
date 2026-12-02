@@ -165,6 +165,12 @@ const INITIAL_HUD: HudSnapshot = {
     discoveriesFound: 0,
   },
   deathLog: null,
+  inAnchorHub: false,
+  inTutorialLobby: false,
+  tutorialState: null,
+  hubInteractPrompt: null,
+  hubTransitioning: false,
+  hubTransitionProgress: 0,
   isAnomalyRun: true,
   chamberNumber: 1,
   chamberTotal: ANOMALY_RUN_TOTAL_CHAMBERS,
@@ -195,10 +201,6 @@ const INITIAL_HUD: HudSnapshot = {
   runResidueEarned: 0,
   lastResidueGain: null,
   runResults: null,
-  inAnchorHub: false,
-  hubInteractPrompt: null,
-  hubTransitioning: false,
-  hubTransitionProgress: 0,
   runSeed: 40401,
   chamberCategory: 'combat',
   activeCorruptions: [],
@@ -287,6 +289,8 @@ export default function App() {
 
     if (params.get('hub') === '1') {
       engine.enterAnchorHub(false);
+    } else if (params.get('tutorial') === '1') {
+      engine.startTutorialLobby(false);
     }
 
     const previewUi = params.get('preview_ui');
@@ -369,6 +373,20 @@ export default function App() {
     engineRef.current?.enterAnchorHub(true);
   }, [closeAllHubModals]);
 
+  const handleEnterTutorialLobby = useCallback(() => {
+    closeAllHubModals();
+    engineRef.current?.playUiSound('confirm');
+    engineRef.current?.startTutorialLobby(true);
+  }, [closeAllHubModals]);
+
+  const handleTutorialSelectWeapon = useCallback((weaponId: WeaponId) => {
+    engineRef.current?.equipTutorialWeapon(weaponId);
+  }, []);
+
+  const handleTutorialRefillSkills = useCallback(() => {
+    engineRef.current?.refillTutorialSkills();
+  }, []);
+
   const handleStart = useCallback(() => {
     closeAllHubModals();
     engineRef.current?.playUiSound('confirm');
@@ -397,6 +415,7 @@ export default function App() {
       engineRef.current.startAnomalyRun(true);
       return;
     }
+    engineRef.current.releasePointerLock();
     engineRef.current.setHubModalOpen(stationId);
     engineRef.current.playUiSound('click');
     openHubStationRef.current(stationId);
@@ -632,6 +651,27 @@ export default function App() {
     engineRef.current?.switchForm(form);
   }, []);
 
+  const anyModalOpen =
+    showArmory ||
+    showAnchor ||
+    showRecords ||
+    showControls ||
+    showBuildOverview ||
+    hud.phase !== 'playing';
+
+  // Always exit pointer lock and restore OS mouse cursor whenever Armory/Weapons or any modal opens
+  useEffect(() => {
+    if (!anyModalOpen) return;
+    engineRef.current?.releasePointerLock();
+    try {
+      if (document.pointerLockElement) {
+        document.exitPointerLock?.();
+      }
+    } catch {
+      // Ignore if pointer lock exit is unavailable
+    }
+  }, [anyModalOpen]);
+
   const canOpenPreparationModals = hud.phase === 'title' || hud.inAnchorHub;
   const preparationCloseLabel = hud.inAnchorHub ? 'Return to The Anchor' : 'Return to Title';
   const titleAspectDef = getWeaponAspectDefinition(
@@ -656,6 +696,7 @@ export default function App() {
           selectedAspectName={titleAspectDef.name}
           selectedArtifactName={titleArtifactDef?.name ?? null}
           onEnterAnchorHub={handleEnterAnchorHub}
+          onEnterTutorial={handleEnterTutorialLobby}
           onStartDirectRun={handleStart}
           onOpenArmory={() => {
             setShowControls(false);
@@ -751,6 +792,10 @@ export default function App() {
           onEnterDoor={handleEnterDoor}
           onInteractHubStation={handleInteractHubStation}
           onOpenBuildOverview={openBuildOverview}
+          onEnterTutorial={handleEnterTutorialLobby}
+          onTutorialSelectWeapon={handleTutorialSelectWeapon}
+          onTutorialRefillSkills={handleTutorialRefillSkills}
+          onTutorialStartRun={handleStart}
         />
       )}
 

@@ -1,14 +1,15 @@
 /**
  * SHADOWSTEP — Per-Weapon Unique Skill Kits (RMB Special + E Signature Skill + F Ultimate)
  *
- * Every one of the 7 playable weapons has its own distinct combat identity and complete skill kit:
- *   1. spectral_daggers — Blade Throw (Marks) | Shadow Blink (Behind + 3-Hit Combo) | Eclipse Barrage
- *   2. phase_blade      — Phase Sever (Piercing Waves) | Judgement Flash (Dash-Through + 3 Delayed Cuts) | Dimension Sever
- *   3. void_bow         — Void Volley (5-Arrow Fan) | Starfall Rain (Orbital Arrow Barrage) | Supernova Rail
- *   4. resonance_staff  — Resonance Pulse (Gravity Vortex) | Aegis Nova (Shield + Repulse + 6 Orbs) | Astral Singularity
- *   5. gravebreaker     — Rupture Slam (Charged Shockwave) | Titan Leap (Armored Meteor Vault) | Cataclysm Quake
- *   6. void_reapers     — Nullshot Beam (Piercing Rail) | Bullet Storm (Heat Vent + 360° Cyclone) | Hyperion Overdrive
- *   7. rift_scythe      — Event Horizon (Pull Field) | Soul Tether (Chain Yank + Harvest Heal) | Abyssal Harvest
+ * Every one of the 7 playable weapons has its own distinct playstyle, stance, animations,
+ * E signature skill, and non-AoE-clone F Ultimate:
+ *   1. spectral_daggers — Blade Throw (Marks) | Shadow Blink (Behind + 3-Hit Combo) | Phantom Waltz (Omnislash Teleport Chain)
+ *   2. phase_blade      — Phase Sever (Piercing Waves) | Judgement Flash (Dash-Through + 3 Cuts) | Chrono Iaido (Time-Freeze + Delayed Cut Detonation)
+ *   3. void_bow         — Void Volley (5-Arrow Fan) | Starfall Rain (Orbital Barrage) | Astral Barrage (28m Rail-Snipe + Triple-Homing Overdraw)
+ *   4. resonance_staff  — Resonance Pulse (Gravity Vortex) | Aegis Nova (Shield + 6 Orbs) | Arcane Sanctum (Orbiting Familiar Turrets + Heal + Cast Haste)
+ *   5. gravebreaker     — Rupture Slam (Charged Shockwave) | Titan Leap (Meteor Vault) | Colossus Form (+18% Giant Titan + 60% DR + Shockwave Swings)
+ *   6. void_reapers     — Nullshot Beam (Piercing Rail) | Bullet Storm (Heat Vent + 720° Cyclone) | Gun-Kata Overclock (Zero-Heat +85% RoF + Ricochet)
+ *   7. rift_scythe      — Event Horizon (Pull Field) | Soul Tether (Chain Yank + Harvest Heal) | Reaper's Mark (Soul Chain Web + Life Drain + 45% Shared Damage)
  */
 
 import type { WeaponId } from './types';
@@ -23,13 +24,22 @@ export type WeaponESkillId =
   | 'soul_reap';
 
 export type WeaponUltimateId =
-  | 'eclipse_barrage'
-  | 'dimension_sever'
-  | 'supernova_rail'
-  | 'astral_singularity'
-  | 'cataclysm_quake'
-  | 'hyperion_overdrive'
-  | 'abyssal_harvest';
+  | 'phantom_waltz'
+  | 'chrono_iaido'
+  | 'astral_barrage'
+  | 'arcane_sanctum'
+  | 'colossus_form'
+  | 'gunkata_overclock'
+  | 'reapers_mark';
+
+export type WeaponUltimateStyle =
+  | 'omnislash_chain'
+  | 'time_dilation_cuts'
+  | 'sniper_overdraw'
+  | 'summon_turrets'
+  | 'colossus_transform'
+  | 'ricochet_overclock'
+  | 'soul_tether_web';
 
 export type WeaponSkillIconKind =
   | 'blink_daggers'
@@ -64,6 +74,7 @@ export interface WeaponESkillInfo {
 
 export interface WeaponUltimateInfo {
   readonly id: WeaponUltimateId;
+  readonly style: WeaponUltimateStyle;
   readonly name: string;
   readonly greaterName: string;
   readonly shortLabel: string;
@@ -71,16 +82,14 @@ export interface WeaponUltimateInfo {
   readonly accentHex: string;
   readonly primaryInt: number;
   readonly secondaryInt: number;
-  readonly burstRadius: number;
-  readonly burstDamage: number;
-  readonly greaterBurstDamage: number;
-  readonly boltColorInt: number;
-  readonly greaterBoltColorInt: number;
+  readonly durationSec: number;
+  readonly greaterDurationSec: number;
 }
 
 export interface WeaponSkillKit {
   readonly weaponId: WeaponId;
   readonly archetypeTag: string;
+  readonly stanceLabel: string;
   readonly rmb: WeaponRmbSkillInfo;
   readonly eSkill: WeaponESkillInfo;
   readonly ultimate: WeaponUltimateInfo;
@@ -90,6 +99,7 @@ export const WEAPON_SKILL_KITS: Readonly<Record<WeaponId, WeaponSkillKit>> = Obj
   spectral_daggers: {
     weaponId: 'spectral_daggers',
     archetypeTag: 'Shadow Assassin',
+    stanceLabel: 'Crouched Reverse-Grip',
     rmb: {
       name: 'Blade Throw',
       shortLabel: 'Throw',
@@ -111,26 +121,25 @@ export const WEAPON_SKILL_KITS: Readonly<Record<WeaponId, WeaponSkillKit>> = Obj
       requiresMark: true,
     },
     ultimate: {
-      id: 'eclipse_barrage',
-      name: 'Eclipse Barrage',
-      greaterName: 'UMBRAL ECLIPSE',
-      shortLabel: 'Eclipse',
+      id: 'phantom_waltz',
+      style: 'omnislash_chain',
+      name: 'Phantom Waltz',
+      greaterName: 'PHANTOM OMNISLASH',
+      shortLabel: 'Waltz',
       description:
-        'Unleashes a shadow nova and rains phantom blades across nearby enemies during overdrive.',
+        'Teleports behind 4 (7 Greater) enemies in rapid sequence, backstabbing each with shadow trails, Marking them, and resetting Shadow Blink.',
       accentHex: '#38e8f2',
       primaryInt: 0x38e8f2,
       secondaryInt: 0xa855f7,
-      burstRadius: 6.2,
-      burstDamage: 48,
-      greaterBurstDamage: 120,
-      boltColorInt: 0x38e8f2,
-      greaterBoltColorInt: 0xf43f5e,
+      durationSec: 1.1,
+      greaterDurationSec: 1.65,
     },
   },
 
   phase_blade: {
     weaponId: 'phase_blade',
     archetypeTag: 'Plasma Iaido',
+    stanceLabel: 'Side-On Iaido Guard',
     rmb: {
       name: 'Phase Sever',
       shortLabel: 'Sever',
@@ -140,38 +149,37 @@ export const WEAPON_SKILL_KITS: Readonly<Record<WeaponId, WeaponSkillKit>> = Obj
     },
     eSkill: {
       id: 'judgement_flash',
-      name: 'Judgement Flash',
-      shortLabel: 'Judgement',
-      readyHint: 'Flash',
+      name: 'Dimensional Cleave',
+      shortLabel: 'Dim. Cleave',
+      readyHint: 'Cleave',
       description:
-        'Blinks straight through enemies in a lightning Iaido dash, triggering 3 delayed Judgement Cuts on every foe sliced.',
-      cooldownSec: 5.2,
+        'Plants in an Iaido guard (deflects hits) and unleashes 3 sweeping 15m piercing violet crescent sword-waves across the arena.',
+      cooldownSec: 5.0,
       accentHex: '#a855f7',
       accentInt: 0xa855f7,
       secondaryInt: 0xe879f9,
       iconKind: 'judgement_slash',
     },
     ultimate: {
-      id: 'dimension_sever',
-      name: 'Dimension Sever',
-      greaterName: 'JUDGEMENT END',
-      shortLabel: 'Severance',
+      id: 'chrono_iaido',
+      style: 'time_dilation_cuts',
+      name: 'Chrono Iaido',
+      greaterName: 'CHRONO SEVERANCE',
+      shortLabel: 'Chrono',
       description:
-        'Shatters space with a colossal electric-violet cross-rift that slices every enemy in a wide radius.',
+        'Slows all enemies and projectiles to 22% speed for 4s (6s Greater). Every hit stacks Spatial Rift Cuts that detonate simultaneously when time resumes.',
       accentHex: '#c084fc',
       primaryInt: 0xa855f7,
       secondaryInt: 0xf0abfc,
-      burstRadius: 7.4,
-      burstDamage: 56,
-      greaterBurstDamage: 138,
-      boltColorInt: 0xc084fc,
-      greaterBoltColorInt: 0xe879f9,
+      durationSec: 4.0,
+      greaterDurationSec: 6.0,
     },
   },
 
   void_bow: {
     weaponId: 'void_bow',
     archetypeTag: 'Astral Ranger',
+    stanceLabel: 'Side-Angled Archer Draw',
     rmb: {
       name: 'Void Volley',
       shortLabel: 'Volley',
@@ -180,43 +188,42 @@ export const WEAPON_SKILL_KITS: Readonly<Record<WeaponId, WeaponSkillKit>> = Obj
     },
     eSkill: {
       id: 'starfall_rain',
-      name: 'Starfall Rain',
+      name: 'Vault & Starfall',
       shortLabel: 'Starfall',
       readyHint: 'Rain',
       description:
-        'Calls down 4 rapid waves of orbital void arrows on the target area, pinning and shredding all enemies inside.',
-      cooldownSec: 6.0,
+        'Backflip-vaults 4.5m away from danger while firing a sky-arrow that rains 4 waves of orbital astral arrows down on enemies.',
+      cooldownSec: 5.8,
       accentHex: '#818cf8',
       accentInt: 0x818cf8,
       secondaryInt: 0x38bdf8,
       iconKind: 'starfall_arrows',
     },
     ultimate: {
-      id: 'supernova_rail',
-      name: 'Supernova Rail',
-      greaterName: 'STARBREAKER',
-      shortLabel: 'Supernova',
+      id: 'astral_barrage',
+      style: 'sniper_overdraw',
+      name: 'Astral Barrage',
+      greaterName: 'STARBREAKER OVERDRAW',
+      shortLabel: 'Barrage',
       description:
-        'Fires a colossal piercing astral rail-arrow across the entire arena and rains homing star-bolts.',
+        'Fires one piercing 28m Astral Rail-Snipe down your aim line, then enters Overdraw (+45% fire rate, every arrow splits into 3 homing Astral Arrows).',
       accentHex: '#818cf8',
       primaryInt: 0x818cf8,
       secondaryInt: 0x38bdf8,
-      burstRadius: 6.0,
-      burstDamage: 52,
-      greaterBurstDamage: 132,
-      boltColorInt: 0x818cf8,
-      greaterBoltColorInt: 0x38bdf8,
+      durationSec: 4.8,
+      greaterDurationSec: 6.8,
     },
   },
 
   resonance_staff: {
     weaponId: 'resonance_staff',
-    archetypeTag: 'Arcane Polearm',
+    archetypeTag: 'Void Archmage',
+    stanceLabel: 'Floating Archmage Hover',
     rmb: {
       name: 'Resonance Pulse',
       shortLabel: 'Pulse',
       inputHint: 'RMB',
-      description: 'Deploys an amethyst gravity ring that drags foes inward and stacks Fracture Marks.',
+      description: 'Conjures an amethyst gravity vortex that pulls foes inward and stacks Fracture Marks for Void Comet shatter.',
     },
     eSkill: {
       id: 'aegis_nova',
@@ -224,34 +231,33 @@ export const WEAPON_SKILL_KITS: Readonly<Record<WeaponId, WeaponSkillKit>> = Obj
       shortLabel: 'Aegis',
       readyHint: 'Shield',
       description:
-        'Activates a 2.8s Phase Barrier, blasts back nearby foes with a harmonic shockwave, and fires 6 arcane orbs.',
-      cooldownSec: 6.4,
+        'Conjures a 5.0s Arcane Barrier, restores +12 HP, repulses nearby enemies, and fires 8 homing amethyst Arcane Missiles.',
+      cooldownSec: 6.2,
       accentHex: '#c084fc',
       accentInt: 0xc084fc,
       secondaryInt: 0x38e8f2,
       iconKind: 'aegis_barrier',
     },
     ultimate: {
-      id: 'astral_singularity',
-      name: 'Astral Singularity',
-      greaterName: 'HARMONIC CATACLYSM',
-      shortLabel: 'Singularity',
+      id: 'arcane_sanctum',
+      style: 'summon_turrets',
+      name: 'Arcane Sanctum',
+      greaterName: 'GRAND ARCANE SANCTUM',
+      shortLabel: 'Sanctum',
       description:
-        'Pulls all enemies in 8.5m inward, grants a Phase Barrier, and shatters every Fracture Mark at amplified damage.',
+        'Summons 2 (3 Greater) orbiting Arcane Familiars that fire homing amethyst bolts, heals +4 HP/s, grants a Phase Barrier, and boosts cast speed +35%.',
       accentHex: '#d946ef',
       primaryInt: 0xc084fc,
       secondaryInt: 0x38e8f2,
-      burstRadius: 8.2,
-      burstDamage: 54,
-      greaterBurstDamage: 134,
-      boltColorInt: 0xc084fc,
-      greaterBoltColorInt: 0xf0abfc,
+      durationSec: 7.0,
+      greaterDurationSec: 9.5,
     },
   },
 
   gravebreaker: {
     weaponId: 'gravebreaker',
     archetypeTag: 'Heavy Juggernaut',
+    stanceLabel: 'Shoulder-Rest Titan',
     rmb: {
       name: 'Rupture Slam',
       shortLabel: 'Slam',
@@ -272,26 +278,25 @@ export const WEAPON_SKILL_KITS: Readonly<Record<WeaponId, WeaponSkillKit>> = Obj
       iconKind: 'titan_meteor',
     },
     ultimate: {
-      id: 'cataclysm_quake',
-      name: 'Cataclysm Quake',
-      greaterName: 'WORLD BREAKER',
-      shortLabel: 'Quake',
+      id: 'colossus_form',
+      style: 'colossus_transform',
+      name: 'Colossus Form',
+      greaterName: 'TITAN ASCENDANT',
+      shortLabel: 'Colossus',
       description:
-        'Unleashes cascading seismic shockwave rings that crush poise and stagger every enemy across the chamber.',
+        'Grow +18% larger for 6s (8.5s Greater) with 60% damage reduction, stagger immunity, +45% swing speed, and every swing fires a directional seismic shockwave.',
       accentHex: '#f59e0b',
       primaryInt: 0xf59e0b,
       secondaryInt: 0x38e8f2,
-      burstRadius: 8.6,
-      burstDamage: 66,
-      greaterBurstDamage: 155,
-      boltColorInt: 0xf59e0b,
-      greaterBoltColorInt: 0xfef08a,
+      durationSec: 6.0,
+      greaterDurationSec: 8.5,
     },
   },
 
   void_reapers: {
     weaponId: 'void_reapers',
     archetypeTag: 'Gun-Fu Overclock',
+    stanceLabel: 'Akimbo Gun-Fu Stance',
     rmb: {
       name: 'Nullshot Beam',
       shortLabel: 'Beam',
@@ -312,26 +317,25 @@ export const WEAPON_SKILL_KITS: Readonly<Record<WeaponId, WeaponSkillKit>> = Obj
       iconKind: 'bullet_cyclone',
     },
     ultimate: {
-      id: 'hyperion_overdrive',
-      name: 'Hyperion Overdrive',
-      greaterName: 'ZERO-HEAT BARRAGE',
-      shortLabel: 'Hyperion',
+      id: 'gunkata_overclock',
+      style: 'ricochet_overclock',
+      name: 'Gun-Kata Overclock',
+      greaterName: 'INFINITE GUN-KATA',
+      shortLabel: 'Gun-Kata',
       description:
-        'Vents all Heat, locks weapons at Zero-Heat during overdrive, and unleashes dual rail beams at surrounding foes.',
+        'Vents all Heat, locks Zero-Heat for 5.5s (7.5s Greater), boosts fire rate +85%, and makes every pistol shot automatically ricochet to a nearby enemy.',
       accentHex: '#fb923c',
       primaryInt: 0xb784f7,
       secondaryInt: 0xfb923c,
-      burstRadius: 6.8,
-      burstDamage: 52,
-      greaterBurstDamage: 130,
-      boltColorInt: 0xfb923c,
-      greaterBoltColorInt: 0xe879f9,
+      durationSec: 5.5,
+      greaterDurationSec: 7.5,
     },
   },
 
   rift_scythe: {
     weaponId: 'rift_scythe',
     archetypeTag: 'Soul Harvester',
+    stanceLabel: 'Cross-Guard Reaper',
     rmb: {
       name: 'Event Horizon',
       shortLabel: 'Pull Field',
@@ -352,20 +356,18 @@ export const WEAPON_SKILL_KITS: Readonly<Record<WeaponId, WeaponSkillKit>> = Obj
       iconKind: 'soul_chains',
     },
     ultimate: {
-      id: 'abyssal_harvest',
-      name: 'Abyssal Harvest',
-      greaterName: 'SOUL RECKONING',
-      shortLabel: 'Harvest',
+      id: 'reapers_mark',
+      style: 'soul_tether_web',
+      name: "Reaper's Mark",
+      greaterName: 'SOUL BINDING WEB',
+      shortLabel: 'Tether',
       description:
-        'Pulls enemies across 8.5m into a teal scythe tempest, stacks max Fracture Marks, and shatters them for life steal.',
+        'Links up to 4 (6 Greater) enemies with Soul Chains for 5.5s (7.5s Greater): slows 45%, drains HP to heal you, and shares 45% of all damage across every tethered foe.',
       accentHex: '#2dd4bf',
       primaryInt: 0x2dd4bf,
       secondaryInt: 0xa855f7,
-      burstRadius: 8.5,
-      burstDamage: 58,
-      greaterBurstDamage: 142,
-      boltColorInt: 0x2dd4bf,
-      greaterBoltColorInt: 0x5eead4,
+      durationSec: 5.5,
+      greaterDurationSec: 7.5,
     },
   },
 });
@@ -375,7 +377,7 @@ export function getWeaponSkillKit(weaponId: WeaponId): WeaponSkillKit {
 }
 
 // ============================================================================
-// Pure Decoupled Multi-Beat Skill State Machines (Unit-Tested)
+// Pure Decoupled Multi-Beat E-Skill State Machines (Unit-Tested)
 // ============================================================================
 
 /** Phase Blade (E): Judgement Flash — Dash-Through + 3 Delayed Anime Cuts */
@@ -390,14 +392,17 @@ export interface JudgementFlashState {
 }
 
 export const JUDGEMENT_FLASH_CONFIG = Object.freeze({
-  dashDistance: 9.2,
-  corridorHalfWidth: 2.35,
-  initialSlashDamage: 20,
-  initialPoise: 18,
-  waveTimesSec: [0.18, 0.31, 0.44] as const,
-  waveDamages: [18, 22, 34] as const,
-  wavePoise: [14, 18, 36] as const,
-  fallbackRadius: 4.4,
+  dashDistance: 0,
+  corridorHalfWidth: 2.8,
+  waveRange: 15.0,
+  waveSpeed: 36.0,
+  initialSlashDamage: 22,
+  initialPoise: 20,
+  waveTimesSec: [0.0, 0.14, 0.28] as const,
+  waveDamages: [24, 28, 40] as const,
+  wavePoise: [18, 22, 42] as const,
+  waveSpreadRad: [-0.26, 0.26, 0.0] as const,
+  fallbackRadius: 4.8,
 });
 
 export function createJudgementFlashState(
@@ -438,7 +443,7 @@ export function stepJudgementFlash(
   return { triggeredWaves, finished: state.finished };
 }
 
-/** Void Bow (E): Starfall Rain — 4 Rapid Waves of Orbital Void Arrows */
+/** Void Bow (E): Vault & Starfall — Tactical Backflip + 4 Rapid Waves of Orbital Void Arrows */
 export interface StarfallRainState {
   readonly castSeq: number;
   readonly centerX: number;
@@ -451,11 +456,12 @@ export interface StarfallRainState {
 }
 
 export const STARFALL_RAIN_CONFIG = Object.freeze({
+  backflipDistance: 4.5,
   maxCastRange: 16.5,
-  radius: 4.5,
-  waveTimesSec: [0.0, 0.26, 0.52, 0.78] as const,
-  waveDamages: [18, 18, 20, 30] as const,
-  wavePoise: [12, 12, 16, 32] as const,
+  radius: 4.8,
+  waveTimesSec: [0.0, 0.24, 0.48, 0.72] as const,
+  waveDamages: [20, 20, 24, 34] as const,
+  wavePoise: [14, 14, 18, 36] as const,
 });
 
 export function createStarfallRainState(
@@ -513,14 +519,14 @@ export interface TitanLeapState {
 }
 
 export const TITAN_LEAP_CONFIG = Object.freeze({
-  maxRange: 8.6,
-  minRange: 3.4,
-  durationSec: 0.34,
-  peakHeight: 2.85,
-  impactRadius: 5.2,
-  impactDamage: 66,
-  impactPoise: 74,
-  impactKnockback: 9.2,
+  maxRange: 9.2,
+  minRange: 3.6,
+  durationSec: 0.44,
+  peakHeight: 4.6,
+  impactRadius: 5.8,
+  impactDamage: 74,
+  impactPoise: 82,
+  impactKnockback: 10.2,
 });
 
 export function createTitanLeapState(
@@ -610,7 +616,6 @@ export function stepBulletStorm(
     state.elapsed >= state.nextShotIndex * BULLET_STORM_CONFIG.shotIntervalSec
   ) {
     const idx = state.nextShotIndex;
-    // Two rapid interlocking 360° rings (total 720° gun-fu cyclone)
     const angleOffset = (idx / BULLET_STORM_CONFIG.totalShots) * Math.PI * 4;
     firedShots.push({ index: idx, yaw: state.baseYaw + angleOffset });
     state.nextShotIndex += 1;
@@ -673,14 +678,504 @@ export function computeSoulReapHeal(enemiesHit: number): number {
 
 /** Resonance Staff (E): Aegis Nova tuning constants */
 export const AEGIS_NOVA_CONFIG = Object.freeze({
-  shieldDurationSec: 2.8,
-  repulseRadius: 5.6,
-  repulseDamage: 30,
-  repulsePoise: 44,
-  repulseKnockback: 9.8,
-  orbCount: 6,
-  orbDamage: 18,
+  shieldDurationSec: 5.0,
+  healAmount: 12,
+  repulseRadius: 6.2,
+  repulseDamage: 32,
+  repulsePoise: 48,
+  repulseKnockback: 11.2,
+  orbCount: 8,
+  orbDamage: 20,
   orbPoise: 14,
-  orbSpeed: 28.0,
-  orbRange: 13.5,
+  orbSpeed: 29.0,
+  orbRange: 17.5,
 });
+
+// ============================================================================
+// Pure Decoupled Per-Weapon F-Ultimate State Machines (Zero Shared AoE Clones!)
+// ============================================================================
+
+/** 1. Spectral Daggers (F): Phantom Waltz — Sequential Behind-the-Back Omnislash Teleports */
+export interface PhantomWaltzState {
+  readonly castSeq: number;
+  readonly isGreater: boolean;
+  readonly maxStrikes: number;
+  readonly strikeIntervalSec: number;
+  strikesExecuted: number;
+  elapsed: number;
+  lastTargetId: string | null;
+  finished: boolean;
+}
+
+export const PHANTOM_WALTZ_CONFIG = Object.freeze({
+  partialStrikes: 4,
+  greaterStrikes: 7,
+  strikeIntervalSec: 0.15,
+  strikeDamage: 36,
+  greaterStrikeDamage: 46,
+  finalStrikeMultiplier: 1.5,
+  searchRange: 14.5,
+});
+
+export function createPhantomWaltzState(castSeq: number, isGreater: boolean): PhantomWaltzState {
+  return {
+    castSeq,
+    isGreater,
+    maxStrikes: isGreater ? PHANTOM_WALTZ_CONFIG.greaterStrikes : PHANTOM_WALTZ_CONFIG.partialStrikes,
+    strikeIntervalSec: PHANTOM_WALTZ_CONFIG.strikeIntervalSec,
+    strikesExecuted: 0,
+    elapsed: 0,
+    lastTargetId: null,
+    finished: false,
+  };
+}
+
+export function stepPhantomWaltz(
+  state: PhantomWaltzState,
+  dt: number
+): { triggeredStrikes: Array<{ index: number; isFinal: boolean; damage: number }>; finished: boolean } {
+  const triggeredStrikes: Array<{ index: number; isFinal: boolean; damage: number }> = [];
+  if (state.finished) return { triggeredStrikes, finished: true };
+
+  state.elapsed += Math.max(0, dt);
+  while (
+    state.strikesExecuted < state.maxStrikes &&
+    state.elapsed >= state.strikesExecuted * state.strikeIntervalSec
+  ) {
+    const idx = state.strikesExecuted;
+    const isFinal = idx === state.maxStrikes - 1;
+    const base = state.isGreater
+      ? PHANTOM_WALTZ_CONFIG.greaterStrikeDamage
+      : PHANTOM_WALTZ_CONFIG.strikeDamage;
+    const damage = Math.round(isFinal ? base * PHANTOM_WALTZ_CONFIG.finalStrikeMultiplier : base);
+    triggeredStrikes.push({ index: idx, isFinal, damage });
+    state.strikesExecuted += 1;
+  }
+  if (state.strikesExecuted >= state.maxStrikes) {
+    state.finished = true;
+  }
+  return { triggeredStrikes, finished: state.finished };
+}
+
+/** 2. Phase Blade (F): Chrono Iaido — Time Dilation (22% Enemy Speed) + Delayed Rift Cut Detonation */
+export interface ChronoIaidoState {
+  readonly castSeq: number;
+  readonly isGreater: boolean;
+  readonly durationSec: number;
+  readonly timeScale: number;
+  elapsed: number;
+  readonly cutStacks: Map<string, number>;
+  finished: boolean;
+}
+
+export const CHRONO_IAIDO_CONFIG = Object.freeze({
+  durationSec: 4.0,
+  greaterDurationSec: 6.0,
+  enemyTimeScale: 0.22,
+  damagePerCutStack: 26,
+  greaterDamagePerCutStack: 36,
+  maxStacksPerEnemy: 12,
+});
+
+export function createChronoIaidoState(castSeq: number, isGreater: boolean): ChronoIaidoState {
+  return {
+    castSeq,
+    isGreater,
+    durationSec: isGreater ? CHRONO_IAIDO_CONFIG.greaterDurationSec : CHRONO_IAIDO_CONFIG.durationSec,
+    timeScale: CHRONO_IAIDO_CONFIG.enemyTimeScale,
+    elapsed: 0,
+    cutStacks: new Map<string, number>(),
+    finished: false,
+  };
+}
+
+export function recordChronoIaidoCut(state: ChronoIaidoState, enemyId: string, stacks = 1): number {
+  if (state.finished) return 0;
+  const prev = state.cutStacks.get(enemyId) ?? 0;
+  const next = Math.min(CHRONO_IAIDO_CONFIG.maxStacksPerEnemy, prev + Math.max(1, stacks));
+  state.cutStacks.set(enemyId, next);
+  return next;
+}
+
+export function stepChronoIaido(
+  state: ChronoIaidoState,
+  dt: number
+): {
+  detonations: Array<{ enemyId: string; stacks: number; damage: number }>;
+  finished: boolean;
+} {
+  if (state.finished) return { detonations: [], finished: true };
+  state.elapsed += Math.max(0, dt);
+  if (state.elapsed >= state.durationSec) {
+    state.finished = true;
+    const perStack = state.isGreater
+      ? CHRONO_IAIDO_CONFIG.greaterDamagePerCutStack
+      : CHRONO_IAIDO_CONFIG.damagePerCutStack;
+    const detonations: Array<{ enemyId: string; stacks: number; damage: number }> = [];
+    for (const [enemyId, stacks] of state.cutStacks.entries()) {
+      if (stacks > 0) {
+        detonations.push({ enemyId, stacks, damage: stacks * perStack });
+      }
+    }
+    return { detonations, finished: true };
+  }
+  return { detonations: [], finished: false };
+}
+
+/** 3. Void Bow (F): Astral Barrage — 28m Rail-Snipe + Triple-Homing Overdraw Buff */
+export interface AstralBarrageState {
+  readonly castSeq: number;
+  readonly isGreater: boolean;
+  readonly durationSec: number;
+  remaining: number;
+  finished: boolean;
+}
+
+export const ASTRAL_BARRAGE_CONFIG = Object.freeze({
+  railRange: 28.0,
+  railHalfWidth: 1.45,
+  railDamage: 62,
+  greaterRailDamage: 128,
+  durationSec: 4.8,
+  greaterDurationSec: 6.8,
+  fireRateMultiplier: 1.45,
+  splitArrowCount: 3,
+  splitSpreadAnglesRad: [-0.17, 0, 0.17] as const,
+  splitArrowDamageMult: 0.65,
+});
+
+export function createAstralBarrageState(castSeq: number, isGreater: boolean): AstralBarrageState {
+  const durationSec = isGreater
+    ? ASTRAL_BARRAGE_CONFIG.greaterDurationSec
+    : ASTRAL_BARRAGE_CONFIG.durationSec;
+  return {
+    castSeq,
+    isGreater,
+    durationSec,
+    remaining: durationSec,
+    finished: false,
+  };
+}
+
+export function stepAstralBarrage(state: AstralBarrageState, dt: number): { finished: boolean } {
+  if (state.finished) return { finished: true };
+  state.remaining = Math.max(0, state.remaining - Math.max(0, dt));
+  if (state.remaining <= 0) {
+    state.finished = true;
+  }
+  return { finished: state.finished };
+}
+
+/** 4. Resonance Staff (F): Arcane Sanctum — Orbiting Familiar Turrets + Heal + Cast Haste */
+export interface ArcaneSanctumState {
+  readonly castSeq: number;
+  readonly isGreater: boolean;
+  readonly familiarCount: number;
+  readonly durationSec: number;
+  remaining: number;
+  fireAccum: number;
+  healAccum: number;
+  orbitAngle: number;
+  nextFamiliarIdx: number;
+  finished: boolean;
+}
+
+export const ARCANE_SANCTUM_CONFIG = Object.freeze({
+  durationSec: 7.0,
+  greaterDurationSec: 9.5,
+  familiarCount: 2,
+  greaterFamiliarCount: 3,
+  orbitRadius: 1.45,
+  orbitSpeedRad: 2.5,
+  fireIntervalSec: 0.42,
+  boltDamage: 20,
+  greaterBoltDamage: 28,
+  boltSpeed: 30.0,
+  targetRange: 17.5,
+  healPerSec: 4.0,
+  castSpeedMultiplier: 1.35,
+  barrierDurationSec: 4.0,
+  greaterBarrierDurationSec: 6.0,
+});
+
+export function createArcaneSanctumState(castSeq: number, isGreater: boolean): ArcaneSanctumState {
+  const durationSec = isGreater
+    ? ARCANE_SANCTUM_CONFIG.greaterDurationSec
+    : ARCANE_SANCTUM_CONFIG.durationSec;
+  return {
+    castSeq,
+    isGreater,
+    familiarCount: isGreater
+      ? ARCANE_SANCTUM_CONFIG.greaterFamiliarCount
+      : ARCANE_SANCTUM_CONFIG.familiarCount,
+    durationSec,
+    remaining: durationSec,
+    fireAccum: ARCANE_SANCTUM_CONFIG.fireIntervalSec * 0.65,
+    healAccum: 0,
+    orbitAngle: 0,
+    nextFamiliarIdx: 0,
+    finished: false,
+  };
+}
+
+export function stepArcaneSanctum(
+  state: ArcaneSanctumState,
+  dt: number
+): {
+  familiarOffsets: Array<{ dx: number; dy: number; dz: number }>;
+  firedFamiliarIndices: number[];
+  healAmount: number;
+  finished: boolean;
+} {
+  const safeDt = Math.max(0, dt);
+  const firedFamiliarIndices: number[] = [];
+  let healAmount = 0;
+
+  if (!state.finished) {
+    state.remaining = Math.max(0, state.remaining - safeDt);
+    state.orbitAngle += ARCANE_SANCTUM_CONFIG.orbitSpeedRad * safeDt;
+    state.fireAccum += safeDt;
+    while (state.fireAccum >= ARCANE_SANCTUM_CONFIG.fireIntervalSec) {
+      state.fireAccum -= ARCANE_SANCTUM_CONFIG.fireIntervalSec;
+      firedFamiliarIndices.push(state.nextFamiliarIdx % state.familiarCount);
+      state.nextFamiliarIdx += 1;
+    }
+    state.healAccum += ARCANE_SANCTUM_CONFIG.healPerSec * safeDt;
+    if (state.healAccum >= 1) {
+      healAmount = Math.floor(state.healAccum);
+      state.healAccum -= healAmount;
+    }
+    if (state.remaining <= 0) {
+      state.finished = true;
+    }
+  }
+
+  const familiarOffsets: Array<{ dx: number; dy: number; dz: number }> = [];
+  for (let i = 0; i < state.familiarCount; i++) {
+    const a = state.orbitAngle + (i / state.familiarCount) * Math.PI * 2;
+    familiarOffsets.push({
+      dx: Math.cos(a) * ARCANE_SANCTUM_CONFIG.orbitRadius,
+      dy: 1.55 + Math.sin(state.orbitAngle * 2.1 + i * 2.0) * 0.16,
+      dz: Math.sin(a) * ARCANE_SANCTUM_CONFIG.orbitRadius,
+    });
+  }
+
+  return { familiarOffsets, firedFamiliarIndices, healAmount, finished: state.finished };
+}
+
+/** 5. Gravebreaker (F): Colossus Form — Giant Titan Transformation + 60% DR + Seismic Shockwave Swings */
+export interface ColossusFormState {
+  readonly castSeq: number;
+  readonly isGreater: boolean;
+  readonly durationSec: number;
+  readonly visualScale: number;
+  readonly damageReduction: number;
+  readonly swingSpeedMultiplier: number;
+  remaining: number;
+  finished: boolean;
+}
+
+export const COLOSSUS_FORM_CONFIG = Object.freeze({
+  durationSec: 6.0,
+  greaterDurationSec: 8.5,
+  visualScale: 1.18,
+  damageReduction: 0.6,
+  swingSpeedMultiplier: 1.45,
+  shockwaveRange: 8.5,
+  shockwaveHalfWidth: 1.85,
+  shockwaveDamage: 32,
+  greaterShockwaveDamage: 46,
+  shockwavePoise: 42,
+});
+
+export function createColossusFormState(castSeq: number, isGreater: boolean): ColossusFormState {
+  const durationSec = isGreater
+    ? COLOSSUS_FORM_CONFIG.greaterDurationSec
+    : COLOSSUS_FORM_CONFIG.durationSec;
+  return {
+    castSeq,
+    isGreater,
+    durationSec,
+    visualScale: COLOSSUS_FORM_CONFIG.visualScale,
+    damageReduction: COLOSSUS_FORM_CONFIG.damageReduction,
+    swingSpeedMultiplier: COLOSSUS_FORM_CONFIG.swingSpeedMultiplier,
+    remaining: durationSec,
+    finished: false,
+  };
+}
+
+export function stepColossusForm(state: ColossusFormState, dt: number): { finished: boolean } {
+  if (state.finished) return { finished: true };
+  state.remaining = Math.max(0, state.remaining - Math.max(0, dt));
+  if (state.remaining <= 0) {
+    state.finished = true;
+  }
+  return { finished: state.finished };
+}
+
+/** 6. Void Reapers (F): Gun-Kata Overclock — Zero-Heat Lock + +85% RoF + Auto-Ricochet */
+export interface GunKataOverclockState {
+  readonly castSeq: number;
+  readonly isGreater: boolean;
+  readonly durationSec: number;
+  remaining: number;
+  finished: boolean;
+}
+
+export const GUNKATA_OVERCLOCK_CONFIG = Object.freeze({
+  durationSec: 5.5,
+  greaterDurationSec: 7.5,
+  fireRateMultiplier: 1.85,
+  ricochetRange: 10.5,
+  ricochetDamageRatio: 0.72,
+  greaterRicochetDamageRatio: 0.9,
+});
+
+export function createGunKataOverclockState(
+  castSeq: number,
+  isGreater: boolean
+): GunKataOverclockState {
+  const durationSec = isGreater
+    ? GUNKATA_OVERCLOCK_CONFIG.greaterDurationSec
+    : GUNKATA_OVERCLOCK_CONFIG.durationSec;
+  return {
+    castSeq,
+    isGreater,
+    durationSec,
+    remaining: durationSec,
+    finished: false,
+  };
+}
+
+export function stepGunKataOverclock(
+  state: GunKataOverclockState,
+  dt: number
+): { finished: boolean } {
+  if (state.finished) return { finished: true };
+  state.remaining = Math.max(0, state.remaining - Math.max(0, dt));
+  if (state.remaining <= 0) {
+    state.finished = true;
+  }
+  return { finished: state.finished };
+}
+
+export function findGunKataRicochetTarget<
+  T extends { id: string; x: number; z: number; alive: boolean }
+>(
+  hitEnemyId: string,
+  originX: number,
+  originZ: number,
+  candidates: readonly T[],
+  maxRange: number = GUNKATA_OVERCLOCK_CONFIG.ricochetRange
+): T | null {
+  let best: T | null = null;
+  let bestDist = maxRange;
+  for (const c of candidates) {
+    if (!c.alive || c.id === hitEnemyId) continue;
+    const d = Math.hypot(c.x - originX, c.z - originZ);
+    if (d <= bestDist) {
+      bestDist = d;
+      best = c;
+    }
+  }
+  return best;
+}
+
+/** 7. Rift Scythe (F): Reaper's Mark — Soul Tether Web + Life Drain + 45% Shared Damage */
+export interface ReapersMarkState {
+  readonly castSeq: number;
+  readonly isGreater: boolean;
+  readonly durationSec: number;
+  readonly maxTethers: number;
+  tetheredEnemyIds: string[];
+  remaining: number;
+  drainAccum: number;
+  finished: boolean;
+}
+
+export const REAPERS_MARK_CONFIG = Object.freeze({
+  durationSec: 5.5,
+  greaterDurationSec: 7.5,
+  tetherAcquireRange: 11.0,
+  tetherBreakRange: 15.0,
+  maxTethers: 4,
+  greaterMaxTethers: 6,
+  enemyMoveSlowMult: 0.55,
+  drainTickSec: 0.5,
+  drainDamagePerTick: 4,
+  greaterDrainDamagePerTick: 6,
+  healPerTetherPerTick: 1.5,
+  maxHealPerTick: 6,
+  sharedDamageRatio: 0.45,
+});
+
+export function createReapersMarkState(
+  castSeq: number,
+  isGreater: boolean,
+  tetheredEnemyIds: readonly string[]
+): ReapersMarkState {
+  const durationSec = isGreater
+    ? REAPERS_MARK_CONFIG.greaterDurationSec
+    : REAPERS_MARK_CONFIG.durationSec;
+  const maxTethers = isGreater
+    ? REAPERS_MARK_CONFIG.greaterMaxTethers
+    : REAPERS_MARK_CONFIG.maxTethers;
+  return {
+    castSeq,
+    isGreater,
+    durationSec,
+    maxTethers,
+    tetheredEnemyIds: tetheredEnemyIds.slice(0, maxTethers),
+    remaining: durationSec,
+    drainAccum: 0,
+    finished: false,
+  };
+}
+
+export function stepReapersMark(
+  state: ReapersMarkState,
+  dt: number
+): { shouldDrainTick: boolean; drainDamage: number; healPerTarget: number; finished: boolean } {
+  if (state.finished) {
+    return { shouldDrainTick: false, drainDamage: 0, healPerTarget: 0, finished: true };
+  }
+  const safeDt = Math.max(0, dt);
+  state.remaining = Math.max(0, state.remaining - safeDt);
+  state.drainAccum += safeDt;
+  let shouldDrainTick = false;
+  if (state.drainAccum >= REAPERS_MARK_CONFIG.drainTickSec) {
+    state.drainAccum -= REAPERS_MARK_CONFIG.drainTickSec;
+    shouldDrainTick = true;
+  }
+  if (state.remaining <= 0 || state.tetheredEnemyIds.length === 0) {
+    state.finished = true;
+  }
+  const drainDamage = state.isGreater
+    ? REAPERS_MARK_CONFIG.greaterDrainDamagePerTick
+    : REAPERS_MARK_CONFIG.drainDamagePerTick;
+  return {
+    shouldDrainTick,
+    drainDamage,
+    healPerTarget: REAPERS_MARK_CONFIG.healPerTetherPerTick,
+    finished: state.finished,
+  };
+}
+
+export function computeSharedTetherDamage(
+  state: ReapersMarkState | null,
+  sourceEnemyId: string,
+  dealtDamage: number
+): { targetIds: string[]; sharedDamage: number } {
+  if (!state || state.finished || dealtDamage <= 0) {
+    return { targetIds: [], sharedDamage: 0 };
+  }
+  if (!state.tetheredEnemyIds.includes(sourceEnemyId)) {
+    return { targetIds: [], sharedDamage: 0 };
+  }
+  const targetIds = state.tetheredEnemyIds.filter((id) => id !== sourceEnemyId);
+  if (targetIds.length === 0) {
+    return { targetIds: [], sharedDamage: 0 };
+  }
+  const sharedDamage = Math.max(1, Math.round(dealtDamage * REAPERS_MARK_CONFIG.sharedDamageRatio));
+  return { targetIds, sharedDamage };
+}

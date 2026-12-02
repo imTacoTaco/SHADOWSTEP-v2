@@ -31,7 +31,7 @@ export const QUICK_TIPS: readonly QuickTip[] = Object.freeze([
   },
   {
     id: 'weapon-resonance-staff-pulse',
-    text: 'RMB pulls foes into a vortex; E raises Aegis Shield and blasts 6 orbs.',
+    text: 'LMB casts Bolts & Void Comets; F summons orbiting Arcane Familiar turrets.',
     contexts: ['combat', 'loading'],
     weaponId: 'resonance_staff',
   },
