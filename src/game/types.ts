@@ -713,6 +713,17 @@ export interface HudSnapshot {
   lastResidueGain: import('./residueEconomy').ResidueGainFeedback | null;
   /** M8.2: Settled post-run summary for completed or failed official Anomaly Runs */
   runResults: import('./residueEconomy').OfficialRunResults | null;
+  /** Non-blocking in-run tactical story radio transmission (VERA / Subject Zero-4) */
+  storyComm: StoryCommView | null;
+}
+
+export interface StoryCommView {
+  id: string;
+  speaker: string;
+  callsign: string;
+  accentHex: string;
+  text: string;
+  opacity: number;
 }
 
 export interface PlayerProfile {
@@ -740,6 +751,12 @@ export interface PlayerProfile {
   discoveredEnemyTypes: EnemyVariant[];
   discoveredBoons: BoonId[];
   discoveredSynergies: BoonId[];
+  /** Persistent unlocked lore entry IDs (sector dispatches, field logs, chapel relics) */
+  discoveredLoreIds: string[];
+  /** Persistent read lore entry IDs for unread badges in the Lore Archive */
+  readLoreIds: string[];
+  /** Persistent watched story cutscene episode IDs */
+  watchedCutsceneIds: string[];
   totalRunPlaytimeSec: number;
   bestCompletionTimeSec: number | null;
   /** M8.2: Durable settled official run IDs preventing cross-session duplicate payouts */

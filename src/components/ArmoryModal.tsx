@@ -20,6 +20,7 @@ import {
   type WeaponDefinition,
 } from '../game/weapons';
 import { getWeaponSkillKit } from '../game/weaponSkills';
+import { getWeaponLoreExcerpt } from '../game/lore';
 import { ArtifactIcon } from './BoonIcons';
 import { WeaponPreview3D } from './WeaponPreview3D';
 
@@ -614,6 +615,12 @@ export const ArmoryModal: React.FC<ArmoryModalProps> = ({
                     </div>
                     <p className="mt-1.5 text-xs leading-relaxed text-[#cbd5e1]">
                       {WEAPON_SHORT_DESC[inspectedWeapon.id]}
+                    </p>
+                    <p
+                      data-testid="armory-weapon-lore"
+                      className="mt-2 pl-2.5 border-l-2 border-[#38e8f2]/50 text-[11px] italic leading-relaxed text-[#94a3b8]"
+                    >
+                      {getWeaponLoreExcerpt(inspectedWeapon.id)}
                     </p>
 
                     <div className="mt-3 pt-2.5 border-t border-[#21293b] space-y-2 text-xs">

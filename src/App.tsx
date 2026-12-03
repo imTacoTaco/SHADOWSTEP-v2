@@ -10,10 +10,12 @@ import { BoonSelectModal } from './components/BoonSelectModal';
 import { BuildOverviewModal } from './components/BuildOverviewModal';
 import { ChamberEventModal } from './components/ChamberEventModal';
 import { ControlsModal } from './components/ControlsModal';
+import { CutscenePlayer } from './components/CutscenePlayer';
 import { GameHud } from './components/GameHud';
 import { RecordsModal } from './components/RecordsModal';
 import { RunResultsModal } from './components/RunResultsModal';
 import { StatusModal } from './components/StatusModal';
+import { StoryModal } from './components/StoryModal';
 import { TitleOverlay } from './components/TitleOverlay';
 import { ADVENTURE_REGIONS } from './game/adventure';
 import { DEFAULT_ARTIFACT_ID, getArtifactDefinition } from './game/artifacts';
@@ -21,6 +23,14 @@ import { computeBoonModifiers, resolveEffectiveBuildStats } from './game/boonCat
 import { COMBAT_CONSTANTS, WEAPON_KITS } from './game/combat';
 import { isArenaModeId } from './game/enemyAi';
 import { ShadowstepEngine } from './game/engine';
+import { buildLoreArchiveViewModel } from './game/lore';
+import {
+  STORY_EPISODES,
+  buildStoryCampaignViewModel,
+  buildStoryCutscenePayload,
+  getStoryEpisode,
+  type StoryCutscenePayload,
+} from './game/story';
 import { NEUTRAL_PERMANENT_MODIFIERS, type PermanentUpgradeId } from './game/permanentUpgrades';
 import { PLAYER_SPAWN } from './game/physics';
 import {
@@ -205,6 +215,7 @@ const INITIAL_HUD: HudSnapshot = {
   chamberCategory: 'combat',
   activeCorruptions: [],
   activeChamberEvent: null,
+  storyComm: null,
 };
 
 export default function App() {
@@ -216,9 +227,17 @@ export default function App() {
   const [showAnchor, setShowAnchor] = useState(false);
   const [showArmory, setShowArmory] = useState(false);
   const [showRecords, setShowRecords] = useState(false);
-  const [recordsInitialTab, setRecordsInitialTab] = useState<'archive' | 'codex'>('archive');
+  const [showStory, setShowStory] = useState(false);
+  const [activeCutscene, setActiveCutscene] = useState<{
+    payload: StoryCutscenePayload;
+    finishLabel: string;
+    onAfterComplete?: () => void;
+  } | null>(null);
+  const [recordsInitialTab, setRecordsInitialTab] = useState<'archive' | 'codex' | 'lore'>('archive');
   const [showBuildOverview, setShowBuildOverview] = useState(false);
   const pausedByBuildRef = useRef(false);
+  const bossCutsceneTriggeredRef = useRef(false);
+  const epilogueTriggeredRef = useRef(false);
   const [muted, setMuted] = useState(false);
   const [masterVolume, setMasterVolume] = useState(0.85);
   const [sfxVolume, setSfxVolume] = useState(0.9);
@@ -291,6 +310,8 @@ export default function App() {
       engine.enterAnchorHub(false);
     } else if (params.get('tutorial') === '1') {
       engine.startTutorialLobby(false);
+    } else if (params.get('story') === '1') {
+      setShowStory(true);
     }
 
     const previewUi = params.get('preview_ui');
@@ -362,6 +383,7 @@ export default function App() {
     setShowAnchor(false);
     setShowArmory(false);
     setShowRecords(false);
+    setShowStory(false);
     setShowBuildOverview(false);
     pausedByBuildRef.current = false;
     engineRef.current?.setHubModalOpen(null);
@@ -390,8 +412,24 @@ export default function App() {
   const handleStart = useCallback(() => {
     closeAllHubModals();
     engineRef.current?.playUiSound('confirm');
+    bossCutsceneTriggeredRef.current = false;
+    epilogueTriggeredRef.current = false;
+
+    const watched = hud.playerProfile.watchedCutsceneIds ?? [];
+    const prologue = getStoryEpisode('ep_prologue_0214');
+    if (prologue && !watched.includes('ep_prologue_0214') && hud.phase === 'title') {
+      setActiveCutscene({
+        payload: buildStoryCutscenePayload(prologue),
+        finishLabel: 'Enter Sector B2',
+        onAfterComplete: () => {
+          engineRef.current?.startAnomalyRun(true);
+        },
+      });
+      return;
+    }
+
     engineRef.current?.startAnomalyRun(true);
-  }, [closeAllHubModals]);
+  }, [closeAllHubModals, hud.phase, hud.playerProfile.watchedCutsceneIds]);
 
   const handleStartChallenge = useCallback(
     (challengeId: ArenaModeId) => {
@@ -622,6 +660,10 @@ export default function App() {
     engineRef.current?.resetPlayerProfile();
   }, []);
 
+  const handleMarkLoreRead = useCallback((loreId: string) => {
+    engineRef.current?.markLoreRead(loreId);
+  }, []);
+
   const handleToggleMute = useCallback(() => {
     if (!engineRef.current) return;
     setMuted(engineRef.current.toggleMute());
@@ -651,10 +693,92 @@ export default function App() {
     engineRef.current?.switchForm(form);
   }, []);
 
+  const handleOpenStory = useCallback(() => {
+    setShowControls(false);
+    setShowAnchor(false);
+    setShowArmory(false);
+    setShowRecords(false);
+    engineRef.current?.releasePointerLock();
+    engineRef.current?.playUiSound('click');
+    setShowStory(true);
+  }, []);
+
+  const handlePlayCutsceneFromTheater = useCallback((payload: StoryCutscenePayload) => {
+    engineRef.current?.playUiSound('confirm');
+    setActiveCutscene({
+      payload,
+      finishLabel: 'Back to Story Cinema',
+    });
+  }, []);
+
+  const handleCutsceneComplete = useCallback(
+    (completedNormally: boolean) => {
+      const current = activeCutscene;
+      setActiveCutscene(null);
+      if (current) {
+        if (current.payload.episodeId) {
+          engineRef.current?.markCutsceneWatched(current.payload.episodeId);
+        } else if (current.payload.isFullReel && completedNormally) {
+          for (const ep of STORY_EPISODES) {
+            engineRef.current?.markCutsceneWatched(ep.id);
+          }
+        }
+        current.onAfterComplete?.();
+      }
+    },
+    [activeCutscene]
+  );
+
+  // Auto-trigger Act III Boss Intro cutscene on first Chamber 5 Sovereign arrival
+  useEffect(() => {
+    if (activeCutscene) return;
+    if (!hud.isAnomalyRun || hud.phase !== 'playing') return;
+    if (hud.chamberNumber < 5 || !hud.bossHud) return;
+    if (bossCutsceneTriggeredRef.current) return;
+    const watched = hud.playerProfile.watchedCutsceneIds ?? [];
+    if (watched.includes('ep_act3_sovereign')) return;
+    const bossEp = getStoryEpisode('ep_act3_sovereign');
+    if (!bossEp) return;
+    bossCutsceneTriggeredRef.current = true;
+    engineRef.current?.pauseGame();
+    setActiveCutscene({
+      payload: buildStoryCutscenePayload(bossEp),
+      finishLabel: 'Confront The Sovereign',
+      onAfterComplete: () => {
+        engineRef.current?.resumeGame();
+      },
+    });
+  }, [
+    activeCutscene,
+    hud.isAnomalyRun,
+    hud.phase,
+    hud.chamberNumber,
+    hud.bossHud,
+    hud.playerProfile.watchedCutsceneIds,
+  ]);
+
+  // Auto-trigger Epilogue cutscene on first Anomaly Run victory
+  useEffect(() => {
+    if (activeCutscene) return;
+    if (!hud.isAnomalyRun || hud.phase !== 'victory') return;
+    if (epilogueTriggeredRef.current) return;
+    const watched = hud.playerProfile.watchedCutsceneIds ?? [];
+    if (watched.includes('ep_epilogue_0215')) return;
+    const epilogue = getStoryEpisode('ep_epilogue_0215');
+    if (!epilogue) return;
+    epilogueTriggeredRef.current = true;
+    setActiveCutscene({
+      payload: buildStoryCutscenePayload(epilogue),
+      finishLabel: 'View Run Results',
+    });
+  }, [activeCutscene, hud.isAnomalyRun, hud.phase, hud.playerProfile.watchedCutsceneIds]);
+
   const anyModalOpen =
     showArmory ||
     showAnchor ||
     showRecords ||
+    showStory ||
+    activeCutscene !== null ||
     showControls ||
     showBuildOverview ||
     hud.phase !== 'playing';
@@ -716,16 +840,31 @@ export default function App() {
             setShowControls(false);
             setShowArmory(false);
             setShowAnchor(false);
+            setShowStory(false);
             setRecordsInitialTab('codex');
             engineRef.current?.playUiSound('click');
             setShowRecords(true);
           }}
+          onOpenStory={handleOpenStory}
+          watchedStoryCount={buildStoryCampaignViewModel(hud.playerProfile).watchedCount}
+          totalStoryCount={STORY_EPISODES.length}
+          onOpenLore={() => {
+            setShowControls(false);
+            setShowArmory(false);
+            setShowAnchor(false);
+            setShowStory(false);
+            setRecordsInitialTab('lore');
+            engineRef.current?.playUiSound('click');
+            setShowRecords(true);
+          }}
+          unreadLoreCount={buildLoreArchiveViewModel(hud.playerProfile).unreadCount}
           onStartChallenge={handleStartChallenge}
           onStartChapel={handleStartMainChapel}
           onOpenControls={() => {
             setShowAnchor(false);
             setShowArmory(false);
             setShowRecords(false);
+            setShowStory(false);
             engineRef.current?.playUiSound('click');
             setShowControls(true);
           }}
@@ -768,10 +907,24 @@ export default function App() {
           profile={hud.playerProfile}
           initialTab={recordsInitialTab}
           closeLabel={preparationCloseLabel}
+          onMarkLoreRead={handleMarkLoreRead}
           onClose={() => {
             engineRef.current?.playUiSound('click');
             setShowRecords(false);
             setRecordsInitialTab('archive');
+            if (hud.inAnchorHub) engineRef.current?.setHubModalOpen(null);
+          }}
+        />
+      )}
+
+      {canOpenPreparationModals && showStory && !activeCutscene && (
+        <StoryModal
+          profile={hud.playerProfile}
+          closeLabel={preparationCloseLabel}
+          onPlayCutscene={handlePlayCutsceneFromTheater}
+          onClose={() => {
+            engineRef.current?.playUiSound('click');
+            setShowStory(false);
             if (hud.inAnchorHub) engineRef.current?.setHubModalOpen(null);
           }}
         />
@@ -792,6 +945,7 @@ export default function App() {
           onEnterDoor={handleEnterDoor}
           onInteractHubStation={handleInteractHubStation}
           onOpenBuildOverview={openBuildOverview}
+          onOpenStory={handleOpenStory}
           onEnterTutorial={handleEnterTutorialLobby}
           onTutorialSelectWeapon={handleTutorialSelectWeapon}
           onTutorialRefillSkills={handleTutorialRefillSkills}
@@ -919,6 +1073,16 @@ export default function App() {
             engineRef.current?.playUiSound('click');
             setShowControls(false);
           }}
+        />
+      )}
+
+      {activeCutscene && (
+        <CutscenePlayer
+          cutscene={activeCutscene.payload}
+          muted={muted}
+          masterVolume={masterVolume}
+          finishLabel={activeCutscene.finishLabel}
+          onComplete={handleCutsceneComplete}
         />
       )}
     </main>

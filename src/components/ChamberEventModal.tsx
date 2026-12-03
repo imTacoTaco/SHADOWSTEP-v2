@@ -76,6 +76,26 @@ export const ChamberEventModal: React.FC<ChamberEventModalProps> = ({
             </p>
           </div>
 
+          {event.fragment && (
+            <div
+              data-testid="chamber-event-lore-fragment"
+              className="mt-4 px-4 py-3 bg-[#0a0d16] border-l-2 border-[#38e8f2] border-t border-r border-b border-t-[#1e2638] border-r-[#1e2638] border-b-[#1e2638]"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] font-mono-num uppercase tracking-[0.14em]">
+                <span className="text-[#38e8f2]">
+                  Recovered Transmission · {event.fragment.sectorTag}
+                </span>
+                <span className="text-[#64748b]">Archived in Lore</span>
+              </div>
+              <div className="mt-1 text-xs font-semibold text-[#e2e8f0]">
+                {event.fragment.title}
+              </div>
+              <p className="mt-1 text-xs italic leading-relaxed text-[#94a3b8]">
+                “{event.fragment.text}”
+              </p>
+            </div>
+          )}
+
           <div
             className={`mt-5 grid grid-cols-1 ${
               event.options.length === 2 ? 'md:grid-cols-2' : 'md:grid-cols-3'

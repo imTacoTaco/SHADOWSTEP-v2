@@ -73,6 +73,7 @@ interface GameHudProps {
   onEnterDoor: (doorId: 'left' | 'right') => void;
   onInteractHubStation?: (stationId: HubStationId) => void;
   onOpenBuildOverview?: () => void;
+  onOpenStory?: () => void;
   onEnterTutorial?: () => void;
   onTutorialSelectWeapon?: (weaponId: WeaponId) => void;
   onTutorialRefillSkills?: () => void;
@@ -232,6 +233,7 @@ export const GameHud: React.FC<GameHudProps> = ({
   onEnterDoor,
   onInteractHubStation,
   onOpenBuildOverview,
+  onOpenStory,
   onEnterTutorial,
   onTutorialSelectWeapon,
   onTutorialRefillSkills,
@@ -330,6 +332,22 @@ export const GameHud: React.FC<GameHudProps> = ({
                     className="pointer-events-auto px-2.5 py-0.5 text-[11px] font-semibold tracking-[0.14em] uppercase text-[#c084fc] hover:text-[#f8fafc] bg-[#121622]/90 border border-[#4c1d95]/80 hover:border-[#c084fc] transition-colors cursor-pointer"
                   >
                     Tutorial Lobby
+                  </button>
+                </>
+              )}
+              {onOpenStory && (
+                <>
+                  <span aria-hidden="true" className="text-[#475569]">·</span>
+                  <button
+                    type="button"
+                    data-testid="hub-open-story-btn"
+                    onClick={(e) => {
+                      e.currentTarget.blur();
+                      onOpenStory();
+                    }}
+                    className="pointer-events-auto px-2.5 py-0.5 text-[11px] font-semibold tracking-[0.14em] uppercase text-[#38e8f2] hover:text-[#f8fafc] bg-[#101c26]/90 border border-[#38e8f2]/55 hover:border-[#38e8f2] transition-colors cursor-pointer"
+                  >
+                    Story Cinema
                   </button>
                 </>
               )}
@@ -1852,6 +1870,69 @@ export const GameHud: React.FC<GameHudProps> = ({
               .replace(/CHAMBER/gi, 'ROOM')
               .replace(/^SECTOR\s+[A-Z0-9]+\s*·\s*/i, '')}
           </div>
+        </div>
+      )}
+
+      {/* IN-RUN TACTICAL STORY RADIO TRANSMISSION (VERA / SUBJECT ZERO-4) */}
+      {hud.storyComm && hud.storyComm.opacity > 0.02 && !hud.inTutorialLobby && !hud.inAnchorHub && (
+        <div
+          data-testid="hud-story-comm"
+          className="fixed bottom-16 left-6 max-w-md px-4 py-3 pointer-events-none"
+          style={{
+            opacity: hud.storyComm.opacity,
+            backgroundColor: 'rgba(9, 13, 22, 0.92)',
+            borderLeft: `3px solid ${hud.storyComm.accentHex}`,
+            borderTop: '1px solid rgba(148, 163, 184, 0.2)',
+            borderRight: '1px solid rgba(148, 163, 184, 0.16)',
+            borderBottom: '1px solid rgba(148, 163, 184, 0.16)',
+            boxShadow: '0 12px 30px rgba(0, 0, 0, 0.72)',
+          }}
+        >
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <span
+                aria-hidden="true"
+                className="inline-block w-1.5 h-1.5 animate-pulse"
+                style={{ backgroundColor: hud.storyComm.accentHex }}
+              />
+              <span
+                className="text-[10px] font-mono-num font-bold uppercase tracking-[0.16em]"
+                style={{ color: hud.storyComm.accentHex }}
+              >
+                {hud.storyComm.speaker}
+              </span>
+            </div>
+            <span className="text-[9px] font-mono-num uppercase tracking-[0.14em] text-[#64748b]">
+              {hud.storyComm.callsign}
+            </span>
+          </div>
+          <p className="mt-1.5 text-xs leading-relaxed text-[#f1f5f9]">
+            {hud.storyComm.text}
+          </p>
+        </div>
+      )}
+
+      {/* ATMOSPHERIC FIELD TRANSMISSION / LORE CAPTION */}
+      {!hud.storyComm && hud.loreOpacity > 0.02 && hud.loreText && !hud.inTutorialLobby && (
+        <div
+          data-testid="hud-lore-caption"
+          className="fixed bottom-16 left-6 max-w-md px-4 py-2.5 pointer-events-none"
+          style={{
+            opacity: hud.loreOpacity,
+            backgroundColor: 'rgba(10, 13, 21, 0.88)',
+            borderLeft: '2px solid #38e8f2',
+            borderTop: '1px solid rgba(56, 232, 242, 0.22)',
+            borderRight: '1px solid rgba(56, 232, 242, 0.16)',
+            borderBottom: '1px solid rgba(56, 232, 242, 0.16)',
+            boxShadow: '0 10px 26px rgba(0, 0, 0, 0.65)',
+          }}
+        >
+          <div className="text-[10px] font-mono-num font-semibold uppercase tracking-[0.16em] text-[#38e8f2]">
+            {hud.loreTitle}
+          </div>
+          <p className="mt-1 text-xs leading-relaxed text-[#e2e8f0]">
+            {hud.loreText}
+          </p>
         </div>
       )}
 

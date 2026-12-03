@@ -13,6 +13,11 @@ interface TitleOverlayProps {
   onOpenAnchor: () => void;
   onOpenArmory: () => void;
   onOpenCodex?: () => void;
+  onOpenStory?: () => void;
+  watchedStoryCount?: number;
+  totalStoryCount?: number;
+  onOpenLore?: () => void;
+  unreadLoreCount?: number;
   onStartChallenge: (challengeId: ArenaModeId) => void;
   onStartChapel: () => void;
   onOpenControls: () => void;
@@ -37,6 +42,11 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({
   onOpenAnchor,
   onOpenArmory,
   onOpenCodex,
+  onOpenStory,
+  watchedStoryCount = 0,
+  totalStoryCount = 5,
+  onOpenLore,
+  unreadLoreCount = 0,
   onStartChallenge,
   onStartChapel,
   onOpenControls,
@@ -194,6 +204,48 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({
               className="py-1.5 hover:text-[#38e8f2] transition-colors cursor-pointer whitespace-nowrap"
             >
               Guide
+            </button>
+          )}
+
+          {onOpenStory && (
+            <button
+              type="button"
+              data-testid="open-story-btn"
+              onClick={(e) => {
+                e.currentTarget.blur();
+                onOpenStory();
+              }}
+              className="py-1.5 text-[#38e8f2] hover:text-[#f8fafc] transition-colors cursor-pointer whitespace-nowrap inline-flex items-center gap-1.5"
+            >
+              <span>Story</span>
+              <span
+                aria-label={`${watchedStoryCount} of ${totalStoryCount} story chapters watched`}
+                className="font-mono-num text-[10px] px-1.5 py-0.2 bg-[#0d1f29] border border-[#38e8f2]/55 text-[#7dd3fc]"
+              >
+                {watchedStoryCount}/{totalStoryCount}
+              </span>
+            </button>
+          )}
+
+          {onOpenLore && (
+            <button
+              type="button"
+              data-testid="open-lore-btn"
+              onClick={(e) => {
+                e.currentTarget.blur();
+                onOpenLore();
+              }}
+              className="py-1.5 hover:text-[#f59e0b] transition-colors cursor-pointer whitespace-nowrap inline-flex items-center gap-1.5"
+            >
+              <span>Lore</span>
+              {unreadLoreCount > 0 && (
+                <span
+                  aria-label={`${unreadLoreCount} unread lore entries`}
+                  className="font-mono-num text-[10px] px-1 py-0.2 bg-[#241b0e] border border-[#f59e0b]/60 text-[#fbbf24]"
+                >
+                  {unreadLoreCount}
+                </span>
+              )}
             </button>
           )}
 

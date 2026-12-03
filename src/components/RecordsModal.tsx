@@ -1,14 +1,17 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { BOON_CATALOG } from '../game/boonCatalog';
 import { buildAnchorRecordsViewModel } from '../game/hubInteraction';
+import { buildLoreArchiveViewModel } from '../game/lore';
 import type { PlayerProfile } from '../game/types';
 import { CodexPanel } from './CodexModal';
+import { LorePanel } from './LorePanel';
 
 export interface RecordsModalProps {
   profile: PlayerProfile;
   onClose: () => void;
   closeLabel?: string;
-  initialTab?: 'archive' | 'codex';
+  initialTab?: 'archive' | 'codex' | 'lore';
+  onMarkLoreRead?: (loreId: string) => void;
 }
 
 function formatDuration(sec: number): string {
@@ -29,9 +32,15 @@ export const RecordsModal: React.FC<RecordsModalProps> = ({
   profile,
   onClose,
   initialTab = 'archive',
+  onMarkLoreRead,
 }) => {
-  const [activeTab, setActiveTab] = useState<'archive' | 'codex'>(initialTab);
+  const [activeTab, setActiveTab] = useState<'archive' | 'codex' | 'lore'>(initialTab);
   const vm = buildAnchorRecordsViewModel(profile);
+  const loreVm = useMemo(() => buildLoreArchiveViewModel(profile), [profile]);
+
+  useEffect(() => {
+    setActiveTab(initialTab);
+  }, [initialTab]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -87,7 +96,7 @@ export const RecordsModal: React.FC<RecordsModalProps> = ({
                 id="records-modal-heading"
                 className="font-display text-2xl font-bold tracking-[0.12em] text-[#f8fafc]"
               >
-                {activeTab === 'codex' ? 'GUIDE' : 'STATS'}
+                {activeTab === 'lore' ? 'LORE ARCHIVE' : activeTab === 'codex' ? 'GUIDE' : 'STATS'}
               </h2>
 
               <div className="flex items-center gap-1.5">
@@ -117,6 +126,22 @@ export const RecordsModal: React.FC<RecordsModalProps> = ({
                 >
                   Guide
                 </button>
+                <button
+                  type="button"
+                  data-testid="records-tab-lore"
+                  onClick={() => setActiveTab('lore')}
+                  className="px-3.5 py-1.5 text-xs font-medium tracking-[0.06em] transition-colors cursor-pointer flex items-center gap-1.5"
+                  style={{
+                    backgroundColor: activeTab === 'lore' ? '#1c172e' : '#101420',
+                    border: `1px solid ${activeTab === 'lore' ? '#f59e0b' : '#2a3347'}`,
+                    color: activeTab === 'lore' ? '#f8fafc' : '#94a3b8',
+                  }}
+                >
+                  <span>Lore</span>
+                  <span className="font-mono-num text-[10px] text-[#94a3b8]">
+                    {loreVm.unlockedCount}/{loreVm.totalCount}
+                  </span>
+                </button>
               </div>
             </div>
 
@@ -133,7 +158,11 @@ export const RecordsModal: React.FC<RecordsModalProps> = ({
             </button>
           </div>
 
-          {activeTab === 'codex' ? (
+          {activeTab === 'lore' ? (
+            <div className="mt-4">
+              <LorePanel profile={profile} onMarkLoreRead={onMarkLoreRead} />
+            </div>
+          ) : activeTab === 'codex' ? (
             <div className="mt-4">
               <CodexPanel profile={profile} />
             </div>

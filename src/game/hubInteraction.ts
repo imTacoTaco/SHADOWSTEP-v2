@@ -63,9 +63,9 @@ export const ANCHOR_HUB_STATIONS: Readonly<Record<HubStationId, HubStationDefini
     },
     records_terminal: {
       id: 'records_terminal',
-      title: 'Stats & Guide',
+      title: 'Archive & Lore',
       actionLabel: 'Open',
-      subtitle: 'Run history and power guide',
+      subtitle: 'Run stats, guide, and decrypted lore',
       position: { x: -7.2, y: 0, z: 7.4 },
       interactRadius: 3.2,
       priority: 20,

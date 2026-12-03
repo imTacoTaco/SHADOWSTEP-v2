@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { selectInRunStoryComm, type InRunStoryComm } from './story';
 import {
   computeLocomotionPlaybackRate,
   detectFootContact,
@@ -226,6 +227,7 @@ import {
   computeCorruptionEffects,
   type ComputedCorruptionEffects,
 } from './anomalyEvents';
+import { getSectorLoreDispatch } from './lore';
 import {
   CONDUIT_SPEED_BONUS,
   evaluateBossPhase,
@@ -741,6 +743,9 @@ export class ShadowstepEngine {
   private loreText = '';
   private loreTimer = 0;
   private loreDuration = 6.5;
+  private storyComm: InRunStoryComm | null = null;
+  private storyCommTimer = 0;
+  private storyCommDuration = 6.4;
   private readonly _fogTargetColor = new THREE.Color(0x121520);
   private stats: RunStats = this.createEmptyStats();
   private damageHistory: DamageHistoryState = createDamageHistoryState();
@@ -1961,6 +1966,9 @@ export class ShadowstepEngine {
       this.stats.elapsedSeconds
     );
 
+    const sectorDispatch = getSectorLoreDispatch(sceneId);
+    const newlyUnlockedSectorLore = this.profileService.recordLoreDiscovery(sectorDispatch.loreId);
+
     // Refresh per-chamber Artifact Shield (Basalt Aegis) & Legendary Aegis Ward
     const artifactEffects = this.getActiveArtifactEffects();
     this.chamberShieldActive = artifactEffects.chamberFirstHitShield;
@@ -1985,6 +1993,9 @@ export class ShadowstepEngine {
         this.anomalyRun.activeCorruptions,
         hasLevelableBoons
       );
+      if (this.activeChamberEvent.fragment) {
+        this.profileService.recordLoreDiscovery(this.activeChamberEvent.fragment.id);
+      }
       this.vfx.spawnShockwaveRing(this.px, this.py, this.pz, 3.6, DARK_MYTHIC_INT.spectralCyan, 0.45);
       this.setPhase('chamber_event');
       this.emitHudSnapshot();
@@ -1999,6 +2010,22 @@ export class ShadowstepEngine {
     }
     this.vfx.spawnShockwaveRing(this.px, this.py, this.pz, 3.6, DARK_MYTHIC_INT.spectralCyan, 0.45);
     this.showBanner(bp.sectorTag, bp.subtitle, 3.8);
+    const comm = selectInRunStoryComm(
+      chamberNumber,
+      category,
+      this.profileService.getProfile().runsStarted
+    );
+    if (comm) {
+      this.storyComm = comm;
+      this.storyCommDuration = 6.4;
+      this.storyCommTimer = this.storyCommDuration;
+      this.loreTimer = 0;
+    } else if (newlyUnlockedSectorLore || chamberNumber === 1 || category === 'boss') {
+      this.loreTitle = sectorDispatch.title;
+      this.loreText = sectorDispatch.text;
+      this.loreDuration = 5.6;
+      this.loreTimer = this.loreDuration;
+    }
     this.emitHudSnapshot();
   }
 
@@ -2137,6 +2164,18 @@ export class ShadowstepEngine {
     }
     this.emitHudSnapshot();
     return result;
+  }
+
+  public markLoreRead(loreId: string): void {
+    if (this.profileService.markLoreRead(loreId)) {
+      this.emitHudSnapshot();
+    }
+  }
+
+  public markCutsceneWatched(episodeId: string): void {
+    if (this.profileService.recordCutsceneWatched(episodeId)) {
+      this.emitHudSnapshot();
+    }
   }
 
   public resetPlayerProfile(): void {
@@ -2497,6 +2536,8 @@ export class ShadowstepEngine {
     this.defeatBeatTimer = 0;
     this.hitstopTimer = 0;
     this.loreTimer = 0;
+    this.storyCommTimer = 0;
+    this.storyComm = null;
     this.lastWishX = -Math.sin(yaw);
     this.lastWishZ = -Math.cos(yaw);
     this.damagePopups = [];
@@ -7881,8 +7922,10 @@ export class ShadowstepEngine {
       return true;
     }
     const { newlyFound, spec } = collectDiscovery(this.adventure, target.id);
+    this.profileService.recordLoreDiscovery(spec.id);
     this.loreTitle = spec.title;
     this.loreText = spec.loreText;
+    this.loreDuration = 6.5;
     this.loreTimer = this.loreDuration;
     this.audio.playMarkApplied({ x: spec.position.x, y: spec.position.y + 1.2, z: spec.position.z });
     this.vfx.spawnBurst(spec.position.x, spec.position.y + 1.1, spec.position.z, 14, DARK_MYTHIC_INT.emberGold, 4.6, 0.9, -2);
@@ -9525,9 +9568,15 @@ export class ShadowstepEngine {
       }
     }
 
-    // Decay environmental lore caption timer
+    // Decay environmental lore caption & story radio comm timers
     if (this.loreTimer > 0) {
       this.loreTimer = Math.max(0, this.loreTimer - dt);
+    }
+    if (this.storyCommTimer > 0) {
+      this.storyCommTimer = Math.max(0, this.storyCommTimer - dt);
+      if (this.storyCommTimer <= 0) {
+        this.storyComm = null;
+      }
     }
 
     // Smoothly transition atmospheric fog tint/density across regions (preserve authored fog in Hub & Urban Chambers)
@@ -10267,6 +10316,16 @@ export class ShadowstepEngine {
             }
           : null,
       runResults: this.lastOfficialRunResults,
+      storyComm:
+        this.storyComm && this.storyCommTimer > 0
+          ? {
+              ...this.storyComm,
+              opacity:
+                this.storyCommTimer < 0.7
+                  ? this.storyCommTimer / 0.7
+                  : Math.min(1, (this.storyCommDuration - this.storyCommTimer) / 0.35 + 0.25),
+            }
+          : null,
     });
   }
 

@@ -65,6 +65,8 @@ import {
   isValidWeaponId,
   type RunLoadoutSnapshot,
 } from './weapons';
+import { VALID_LORE_IDS } from './lore';
+import { VALID_STORY_EPISODE_IDS } from './story';
 
 export const PLAYER_PROFILE_SCHEMA_VERSION = 3;
 export const PLAYER_PROFILE_STORAGE_KEY = 'shadowstep.playerProfile.v1';
@@ -392,6 +394,9 @@ export function createDefaultPlayerProfile(nowIso = new Date().toISOString()): P
     discoveredEnemyTypes: [],
     discoveredBoons: [],
     discoveredSynergies: [],
+    discoveredLoreIds: [],
+    readLoreIds: [],
+    watchedCutsceneIds: [],
     totalRunPlaytimeSec: 0,
     bestCompletionTimeSec: null,
     settledRunIds: [],
@@ -410,6 +415,9 @@ export function clonePlayerProfile(profile: PlayerProfile): PlayerProfile {
     discoveredEnemyTypes: [...profile.discoveredEnemyTypes],
     discoveredBoons: [...profile.discoveredBoons],
     discoveredSynergies: [...profile.discoveredSynergies],
+    discoveredLoreIds: [...(profile.discoveredLoreIds ?? [])],
+    readLoreIds: [...(profile.readLoreIds ?? [])],
+    watchedCutsceneIds: [...(profile.watchedCutsceneIds ?? [])],
     settledRunIds: [...profile.settledRunIds],
     pendingRunLedger: profile.pendingRunLedger
       ? cloneRunRewardLedger(profile.pendingRunLedger)
@@ -678,6 +686,18 @@ export function migrateAndValidateProfile(
     VALID_SYNERGY_IDS,
     discoveredBoons.filter((id) => VALID_SYNERGY_IDS.has(id))
   );
+  const discoveredLoreIds = sanitizeUniqueEnumArray<string>(
+    record.discoveredLoreIds,
+    VALID_LORE_IDS
+  );
+  const readLoreIds = sanitizeUniqueEnumArray<string>(
+    record.readLoreIds,
+    VALID_LORE_IDS
+  );
+  const watchedCutsceneIds = sanitizeUniqueEnumArray<string>(
+    record.watchedCutsceneIds,
+    VALID_STORY_EPISODE_IDS
+  );
 
   const totalRunPlaytimeSec = sanitizeNonNegFloat(record.totalRunPlaytimeSec, 0);
   const bestCompletionTimeSec =
@@ -758,6 +778,9 @@ export function migrateAndValidateProfile(
       discoveredEnemyTypes,
       discoveredBoons,
       discoveredSynergies,
+      discoveredLoreIds,
+      readLoreIds,
+      watchedCutsceneIds,
       totalRunPlaytimeSec,
       bestCompletionTimeSec,
       settledRunIds,
@@ -1888,6 +1911,62 @@ export class PlayerProfileService {
       return false;
     }
 
+    this.persist();
+    return true;
+  }
+
+  /**
+   * Records discovering a lore entry (e.g. Chamber Event fragment, sector visit, or Chapel relic).
+   * Persists only if the lore entry ID is valid and newly discovered.
+   */
+  public recordLoreDiscovery(loreId: string): boolean {
+    if (!VALID_LORE_IDS.has(loreId)) {
+      return false;
+    }
+    if (!Array.isArray(this.profile.discoveredLoreIds)) {
+      this.profile.discoveredLoreIds = [];
+    }
+    if (this.profile.discoveredLoreIds.includes(loreId)) {
+      return false;
+    }
+    this.profile.discoveredLoreIds.push(loreId);
+    this.persist();
+    return true;
+  }
+
+  /**
+   * Marks an unlocked lore entry as read so unread indicators stay accurate across reloads.
+   */
+  public markLoreRead(loreId: string): boolean {
+    if (!VALID_LORE_IDS.has(loreId)) {
+      return false;
+    }
+    if (!Array.isArray(this.profile.readLoreIds)) {
+      this.profile.readLoreIds = [];
+    }
+    if (this.profile.readLoreIds.includes(loreId)) {
+      return false;
+    }
+    this.profile.readLoreIds.push(loreId);
+    this.persist();
+    return true;
+  }
+
+  /**
+   * Marks a story cutscene episode as watched so auto-play prologues/boss intros
+   * do not interrupt returning runs and theater progress persists across reloads.
+   */
+  public recordCutsceneWatched(episodeId: string): boolean {
+    if (!VALID_STORY_EPISODE_IDS.has(episodeId)) {
+      return false;
+    }
+    if (!Array.isArray(this.profile.watchedCutsceneIds)) {
+      this.profile.watchedCutsceneIds = [];
+    }
+    if (this.profile.watchedCutsceneIds.includes(episodeId)) {
+      return false;
+    }
+    this.profile.watchedCutsceneIds.push(episodeId);
     this.persist();
     return true;
   }
